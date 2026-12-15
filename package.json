@@ -28,13 +28,13 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
+    "@biomejs/biome": "^2.6.11",
     "@decky/rollup": "^1.0.2",
-    "@decky/ui": "^4.12.1",
-    "@rollup/rollup-linux-x64-musl": "^4.64.1",
-    "@types/react": "^19.3.0",
+    "@decky/ui": "^5.0.4",
+    "@rollup/rollup-linux-x64-musl": "^4.70.2",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "rollup": "^4.64.1",
+    "rollup": "^4.70.2",
     "typescript": "^7.0.2"
   },
   "dependencies": {
