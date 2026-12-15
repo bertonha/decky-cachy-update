@@ -31,10 +31,10 @@
     "@biomejs/biome": "^2.6.11",
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^5.0.4",
-    "@rollup/rollup-linux-x64-musl": "^4.70.2",
-    "@types/react": "^19.3.3",
+    "@rollup/rollup-linux-x64-musl": "^4.71.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "rollup": "^4.70.2",
+    "rollup": "^4.71.0",
     "typescript": "^7.0.2"
   },
   "dependencies": {
