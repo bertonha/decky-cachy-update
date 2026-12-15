@@ -1,14 +1,19 @@
-import { definePlugin } from "@decky/api";
+import { definePlugin, routerHook } from "@decky/api";
 import { staticClasses } from "@decky/ui";
 import { FaSyncAlt } from "react-icons/fa";
-import { Terminal } from "./components";
+import { QuickAccessPanel, TerminalPage } from "./components";
+import { PAGE_ROUTE } from "./utils/constants";
 
-export default definePlugin(() => ({
-  name: "CachyOS Update",
-  titleView: <div className={staticClasses.Title}>CachyOS Update</div>,
-  // Keeps the panel mounted so streamed output is never missed while the
-  // quick-access menu is closed.
-  alwaysRender: true,
-  content: <Terminal />,
-  icon: <FaSyncAlt />,
-}));
+export default definePlugin(() => {
+  routerHook.addRoute(PAGE_ROUTE, TerminalPage, { exact: true });
+
+  return {
+    name: "CachyOS Update",
+    titleView: <div className={staticClasses.Title}>CachyOS Update</div>,
+    content: <QuickAccessPanel />,
+    icon: <FaSyncAlt />,
+    onDismount() {
+      routerHook.removeRoute(PAGE_ROUTE);
+    },
+  };
+});

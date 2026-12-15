@@ -1,7 +1,8 @@
-import { ButtonItem, PanelSection, PanelSectionRow, TextField } from "@decky/ui";
+import { DialogButton, Focusable, TextField } from "@decky/ui";
 import { type CSSProperties, type FC, useEffect, useRef, useState } from "react";
 import { useSession } from "../hooks";
 import type { Status } from "../types";
+import { consumeAutoRun } from "../utils/autoRun";
 import { STYLES, UPDATE_COMMAND } from "../utils/constants";
 
 const statusLine = (status: Status): { text: string; style: CSSProperties } => {
@@ -20,7 +21,9 @@ const statusLine = (status: Status): { text: string; style: CSSProperties } => {
 };
 
 export const Terminal: FC = () => {
-  const { status, output, start, send, kill, reset } = useSession();
+  // Read once per mount, so a re-render can't consume someone else's request.
+  const [autoStart] = useState(consumeAutoRun);
+  const { status, output, start, send, kill, reset } = useSession({ autoStart });
   const [input, setInput] = useState("");
   const outputRef = useRef<HTMLDivElement>(null);
 
@@ -43,60 +46,56 @@ export const Terminal: FC = () => {
   const { text: statusText, style: statusStyle } = statusLine(status);
 
   return (
-    <PanelSection>
-      {isIdle && (
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => void start()}>
-            Run {UPDATE_COMMAND}
-          </ButtonItem>
-        </PanelSectionRow>
-      )}
+    <div style={STYLES.terminal}>
+      <div ref={outputRef} style={STYLES.outputBox}>
+        {output || (
+          <span style={STYLES.placeholder}>
+            {isIdle ? `Press Run to start ${UPDATE_COMMAND}.` : "Starting…"}
+          </span>
+        )}
+      </div>
 
-      {!isIdle && (
-        <PanelSectionRow>
-          <div ref={outputRef} style={STYLES.outputBox}>
-            {output || <span style={STYLES.placeholder}>Starting…</span>}
-          </div>
-        </PanelSectionRow>
-      )}
+      {/* Pinned under the output: the box above takes all remaining height. */}
+      <Focusable flow-children="horizontal" style={STYLES.controlRow}>
+        {isIdle && (
+          <>
+            <div style={STYLES.spacer} />
+            <DialogButton style={STYLES.smallButton} onClick={() => void start()}>
+              Run
+            </DialogButton>
+          </>
+        )}
 
-      {isRunning && (
-        <>
-          <PanelSectionRow>
-            <TextField
-              label="Input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleSend();
-              }}
-            />
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <ButtonItem layout="below" onClick={handleSend}>
+        {isRunning && (
+          <>
+            <div style={STYLES.inputWrap}>
+              <TextField
+                placeholder="Input"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleSend();
+                }}
+              />
+            </div>
+            <DialogButton style={STYLES.smallButton} onClick={handleSend}>
               Send
-            </ButtonItem>
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <ButtonItem layout="below" onClick={() => void kill()}>
+            </DialogButton>
+            <DialogButton style={STYLES.smallButton} onClick={() => void kill()}>
               Kill
-            </ButtonItem>
-          </PanelSectionRow>
-        </>
-      )}
+            </DialogButton>
+          </>
+        )}
 
-      {!isIdle && !isRunning && (
-        <>
-          <PanelSectionRow>
-            <div style={statusStyle}>{statusText}</div>
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <ButtonItem layout="below" onClick={() => void reset()}>
+        {!isIdle && !isRunning && (
+          <>
+            <div style={{ ...statusStyle, ...STYLES.spacer }}>{statusText}</div>
+            <DialogButton style={STYLES.smallButton} onClick={() => void reset()}>
               Back
-            </ButtonItem>
-          </PanelSectionRow>
-        </>
-      )}
-    </PanelSection>
+            </DialogButton>
+          </>
+        )}
+      </Focusable>
+    </div>
   );
 };
