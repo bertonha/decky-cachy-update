@@ -11,7 +11,8 @@
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "check": "pnpm typecheck && pnpm lint",
-    "package": "pnpm build && ./scripts/package.sh"
+    "package": "pnpm build && ./scripts/package.sh",
+    "serve": "./scripts/serve.sh"
   },
   "repository": {
     "type": "git",

@@ -15,7 +15,11 @@ mkdir -p "$OUT_DIR/$PLUGIN_NAME/dist"
 cp plugin.json main.py package.json "$OUT_DIR/$PLUGIN_NAME/"
 cp dist/index.js "$OUT_DIR/$PLUGIN_NAME/dist/"
 
-(cd "$OUT_DIR" && zip -qr "../$ZIP_NAME" "$PLUGIN_NAME")
+if command -v zip >/dev/null; then
+  (cd "$OUT_DIR" && zip -qr "../$ZIP_NAME" "$PLUGIN_NAME")
+else
+  (cd "$OUT_DIR" && python3 -m zipfile -c "../$ZIP_NAME" "$PLUGIN_NAME")
+fi
 rm -rf "$OUT_DIR"
 
 echo "Created $ZIP_NAME"
