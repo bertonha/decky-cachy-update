@@ -30,8 +30,9 @@ KILL_GRACE_SECONDS = 5.0
 # A full system upgrade prints a lot; keep only the tail the user could scroll to.
 MAX_TRANSCRIPT_CHARS = 200_000
 
-# CSI and other ANSI escape sequences; the frontend renders plain text only.
-ANSI_ESCAPE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+# CSI and other ANSI escape sequences, except SGR ("\x1b[...m"): the frontend
+# renders those as colors and bold, but has no use for cursor movement etc.
+ANSI_ESCAPE = re.compile(r"\x1B(?:[@-Z\\-_]|\[(?![0-9;]*m)[0-?]*[ -/]*[@-~])")
 
 # The pty applies ONLCR, so a program that already writes "\r\n" reaches us as
 # "\r\r\n". Collapse any run of CRs before a LF rather than turning each into
@@ -127,6 +128,9 @@ class Plugin:
 
         env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV_VARS}
         env["XDG_RUNTIME_DIR"] = _runtime_dir(env)
+        # Lets tools that check $TERM (rather than just isatty) emit colors.
+        env.setdefault("TERM", "xterm-256color")
+        env.pop("NO_COLOR", None)
         master_fd, slave_fd = pty.openpty()
 
         def attach_controlling_tty() -> None:

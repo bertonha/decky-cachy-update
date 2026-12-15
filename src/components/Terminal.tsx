@@ -1,7 +1,8 @@
 import { DialogButton, Focusable, TextField } from "@decky/ui";
-import { type CSSProperties, type FC, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type FC, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "../hooks";
 import type { Status } from "../types";
+import { parseAnsi } from "../utils/ansi";
 import { consumeAutoRun } from "../utils/autoRun";
 import { STYLES, UPDATE_COMMAND } from "../utils/constants";
 
@@ -26,6 +27,7 @@ export const Terminal: FC = () => {
   const { status, output, start, send, kill, reset } = useSession({ autoStart });
   const [input, setInput] = useState("");
   const outputRef = useRef<HTMLDivElement>(null);
+  const segments = useMemo(() => parseAnsi(output), [output]);
 
   // Follow the tail as output streams in. `output` is the trigger, not a value
   // the effect reads, so Biome can't see why it belongs in the dependency list.
@@ -48,7 +50,15 @@ export const Terminal: FC = () => {
   return (
     <div style={STYLES.terminal}>
       <div ref={outputRef} style={STYLES.outputBox}>
-        {output || (
+        {segments.length > 0 ? (
+          segments.map((segment, i) => (
+            // Segments are positional and rebuilt from the whole transcript, so
+            // the index is the identity.
+            <span key={i} style={segment.style}>
+              {segment.text}
+            </span>
+          ))
+        ) : (
           <span style={STYLES.placeholder}>
             {isIdle ? `Press Run to start ${UPDATE_COMMAND}.` : "Starting…"}
           </span>
