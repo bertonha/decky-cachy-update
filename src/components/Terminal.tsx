@@ -1,9 +1,8 @@
 import { DialogButton, Focusable, TextField } from "@decky/ui";
 import { type CSSProperties, type FC, useEffect, useMemo, useRef, useState } from "react";
-import { useSession } from "../hooks";
+import type { Session } from "../hooks";
 import type { Status } from "../types";
 import { parseAnsi } from "../utils/ansi";
-import { consumeAutoRun } from "../utils/autoRun";
 import { STYLES, UPDATE_COMMAND } from "../utils/constants";
 
 const statusLine = (status: Status): { text: string; style: CSSProperties } => {
@@ -21,10 +20,8 @@ const statusLine = (status: Status): { text: string; style: CSSProperties } => {
   }
 };
 
-export const Terminal: FC = () => {
-  // Read once per mount, so a re-render can't consume someone else's request.
-  const [autoStart] = useState(consumeAutoRun);
-  const { status, output, start, send, kill, reset } = useSession({ autoStart });
+export const Terminal: FC<{ session: Session }> = ({ session }) => {
+  const { status, output, start, send, reset } = session;
   const [input, setInput] = useState("");
   const outputRef = useRef<HTMLDivElement>(null);
   const segments = useMemo(() => parseAnsi(output), [output]);
@@ -90,9 +87,6 @@ export const Terminal: FC = () => {
             </div>
             <DialogButton style={STYLES.smallButton} onClick={handleSend}>
               Send
-            </DialogButton>
-            <DialogButton style={STYLES.smallButton} onClick={() => void kill()}>
-              Kill
             </DialogButton>
           </>
         )}

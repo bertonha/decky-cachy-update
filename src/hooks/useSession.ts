@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getState, killSession, onExit, onOutput, sendInput, startSession } from "../api";
 import type { Status } from "../types";
 import { safeAsync } from "../utils";
@@ -18,9 +18,18 @@ export interface Session {
  * polling; `sync` pulls the authoritative transcript on mount and once a run
  * fails, which also covers anything emitted while the panel was being remounted.
  */
-export const useSession = ({ autoStart = false }: { autoStart?: boolean } = {}): Session => {
+export interface SessionOptions {
+  autoStart?: boolean;
+  /** Called after a run exits with code 0 and the session has been reset. */
+  onSuccess?: () => void;
+}
+
+export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}): Session => {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [output, setOutput] = useState("");
+  // Kept in a ref so a new callback identity doesn't resubscribe the events.
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
 
   const sync = useCallback(async (): Promise<Status | undefined> => {
     const state = await safeAsync(getState, "useSession -> sync");
@@ -56,11 +65,12 @@ export const useSession = ({ autoStart = false }: { autoStart?: boolean } = {}):
   useEffect(() => {
     const offOutput = onOutput((chunk) => setOutput((prev) => prev + chunk));
     const offExit = onExit((code) => {
-      // A successful update has nothing left to report, so the panel returns to
-      // its initial state rather than asking for a Back press. A failure keeps
-      // its transcript on screen — that output is the only clue to what broke.
+      // A successful update has nothing left to report, so the session is
+      // discarded and the owner is told (the page closes itself). A failure
+      // keeps its transcript on screen — that output is the only clue to what broke.
       if (code === 0) {
         void reset();
+        onSuccessRef.current?.();
         return;
       }
       setStatus({ kind: "exited", code });
