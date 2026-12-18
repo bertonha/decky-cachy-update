@@ -24,6 +24,7 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
   const { status, output, start, send, reset } = session;
   const [input, setInput] = useState("");
   const outputRef = useRef<HTMLDivElement>(null);
+  const sendRef = useRef<HTMLDivElement>(null);
   const segments = useMemo(() => parseAnsi(output), [output]);
 
   // Follow the tail as output streams in. `output` is the trigger, not a value
@@ -42,6 +43,13 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
 
   const isIdle = status.kind === "idle";
   const isRunning = status.kind === "running";
+
+  // The control row only appears once the session is known to be running, after
+  // Steam has already picked the page's initial focus, so it's moved here.
+  useEffect(() => {
+    if (isRunning) sendRef.current?.focus();
+  }, [isRunning]);
+
   const { text: statusText, style: statusStyle } = statusLine(status);
 
   return (
@@ -85,7 +93,12 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
                 }}
               />
             </div>
-            <DialogButton style={STYLES.smallButton} onClick={handleSend}>
+            <DialogButton
+              ref={sendRef}
+              preferredFocus
+              style={STYLES.smallButton}
+              onClick={handleSend}
+            >
               Send
             </DialogButton>
           </>
