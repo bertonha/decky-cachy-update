@@ -50,7 +50,8 @@ uvx ruff format .
 ### Pre-commit hooks
 
 Hooks are defined in `.pre-commit-config.yaml` and run with
-[prek](https://github.com/j178/prek), a drop-in `pre-commit` replacement:
+[prek](https://github.com/j178/prek). Plain `pre-commit` won't work, because the
+config uses prek's built-in hooks:
 
 ```bash
 prek install          # once, to enable the hooks on commit

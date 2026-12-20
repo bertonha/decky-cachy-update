@@ -1,4 +1,5 @@
-# Managed with prek (https://github.com/j178/prek), a drop-in pre-commit runner.
+# Managed with prek (https://github.com/j178/prek). Plain pre-commit cannot run
+# this file, because `repo: builtin` is specific to prek.
 #   prek install      install the git hooks
 #   prek run --all-files
 #
@@ -6,8 +7,8 @@
 exclude: ^decky\.pyi$
 
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+  # Bundled with prek, so there is no rev to pin.
+  - repo: builtin
     hooks:
       - id: trailing-whitespace
         # Two trailing spaces are a hard line break in Markdown; .editorconfig
@@ -25,7 +26,7 @@ repos:
       - id: check-added-large-files
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.0
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -61,7 +62,7 @@ repos:
         files: ^(package\.json|pyproject\.toml)$
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
 
