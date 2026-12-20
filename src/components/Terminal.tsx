@@ -21,6 +21,8 @@ const ScrollBox = (ScrollPanelGroup ?? "div") as FC<
   HTMLAttributes<HTMLDivElement> & RefAttributes<HTMLDivElement> & { focusable?: boolean }
 >;
 const FocusableBox = Focusable as FC<ComponentProps<typeof Focusable> & { focusable?: boolean }>;
+// Steam ignores the `bIsPassword` that the types do list, but hands `type` to the input.
+const InputField = TextField as FC<ComponentProps<typeof TextField> & { type?: string }>;
 
 /** How close to the end, in pixels, still counts as following the output. */
 const FOLLOW_MARGIN = 24;
@@ -121,9 +123,9 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
         {isRunning ? (
           <>
             <div style={STYLES.inputWrap}>
-              <TextField
+              <InputField
                 placeholder={prompt === "password" ? "Password" : "Input"}
-                bIsPassword={prompt === "password"}
+                type={prompt === "password" ? "password" : "text"}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {

@@ -18,24 +18,18 @@ export const DialogButton = ({ children, onClick, ref }: Props) => (
 );
 export const ButtonItem = DialogButton;
 
+// Like Steam's, this passes `type` on and knows nothing of `bIsPassword`.
 export const TextField = ({
-  bIsPassword,
+  type = "text",
   placeholder,
   value,
   onChange,
 }: {
-  bIsPassword?: boolean;
+  type?: string;
   placeholder?: string;
   value?: string;
   onChange?: () => void;
-}) => (
-  <input
-    type={bIsPassword ? "password" : "text"}
-    placeholder={placeholder}
-    value={value}
-    onChange={onChange}
-  />
-);
+}) => <input type={type} placeholder={placeholder} value={value} onChange={onChange} />;
 
 export const DialogBodyText = Box;
 export const DialogHeader = Box;
