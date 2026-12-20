@@ -27,9 +27,6 @@ importers:
       '@decky/ui':
         specifier: ^5.0.4
         version: 5.0.4
-      '@rollup/rollup-linux-x64-musl':
-        specifier: ^5.0.4
-        version: 5.0.4
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2
@@ -1942,7 +1939,8 @@ snapshots:
   '@rollup/rollup-linux-x64-musl@4.71.1':
     optional: true
 
-  '@rollup/rollup-linux-x64-musl@5.0.4': {}
+  '@rollup/rollup-linux-x64-musl@5.0.4':
+    optional: true
 
   '@rollup/rollup-openbsd-x64@4.71.1':
     optional: true

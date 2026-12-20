@@ -33,7 +33,6 @@
     "@biomejs/biome": "^2.6.11",
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^5.0.4",
-    "@rollup/rollup-linux-x64-musl": "^5.0.4",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
