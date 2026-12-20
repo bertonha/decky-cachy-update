@@ -17,7 +17,12 @@ dev = [
 [tool.uv]
 package = false
 
+# Decky Loader puts py_modules on the import path.
+[tool.ty.environment]
+root = [".", "py_modules"]
+
 [tool.ruff]
+src = [".", "py_modules"]
 line-length = 100
 target-version = "py311"
 # decky.pyi is vendored from Decky Loader — it describes the `decky` module that
@@ -40,6 +45,6 @@ quote-style = "double"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "py_modules"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

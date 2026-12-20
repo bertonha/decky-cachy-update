@@ -13,6 +13,8 @@ rm -rf "$OUT_DIR" "$ZIP_NAME"
 mkdir -p "$OUT_DIR/$PLUGIN_NAME/dist"
 
 cp plugin.json main.py package.json LICENSE "$OUT_DIR/$PLUGIN_NAME/"
+cp -R py_modules "$OUT_DIR/$PLUGIN_NAME/"
+find "$OUT_DIR" -name __pycache__ -prune -exec rm -rf {} +
 cp dist/index.js "$OUT_DIR/$PLUGIN_NAME/dist/"
 
 if command -v zip >/dev/null; then

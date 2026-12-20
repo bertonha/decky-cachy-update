@@ -9,7 +9,7 @@ A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin that 
 - Send input to the running process (sudo password, confirmations, etc.)
 - The run gets a real controlling terminal, so `sudo` prompts behave normally
 - Closing the page mid-update asks whether to keep it running in the background or stop it
-- ANSI codes stripped for clean readable output
+- Colors and in-place progress bars, including `pacman`'s parallel downloads
 
 ## Requirements
 
@@ -75,15 +75,18 @@ a guard that keeps the `version` in `package.json` and `pyproject.toml` in sync.
 
 | Path | Role |
 | --- | --- |
-| `main.py` | Backend. Runs `cachy-update` on a pty, streams output to the frontend via `decky.emit`. |
+| `main.py` | Backend entry point: the calls the frontend can make and the events it gets. |
+| `py_modules/cachy_update/session.py` | Runs `cachy-update` on a pty, and stops it safely. |
+| `py_modules/cachy_update/screen.py` | Terminal model that turns raw output into lines. |
 | `src/api/` | Typed wrappers around the backend's callables and events. |
 | `src/hooks/useSession.ts` | Mirrors the backend session into React state. |
-| `src/components/Terminal.tsx` | The quick-access panel. |
+| `src/components/` | The quick-access button and the full-screen terminal page. |
 | `scripts/package.sh` | Assembles the release zip. |
 
 The backend owns the command it runs; the frontend cannot choose it. Output is
-pushed as `cachy_update/output` events, and `get_state` returns the authoritative
-transcript that the frontend reconciles against when a run ends.
+interpreted by a small terminal model and pushed as `cachy_update/output` events
+carrying only the lines that changed. `get_state` returns the authoritative transcript,
+which the frontend falls back on when a run fails or an update doesn't fit its copy.
 
 ### Releasing
 

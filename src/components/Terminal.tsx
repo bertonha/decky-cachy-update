@@ -1,5 +1,5 @@
 import { DialogButton, Focusable, TextField } from "@decky/ui";
-import { type CSSProperties, type FC, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type FC, memo, useEffect, useRef, useState } from "react";
 import type { Session } from "../hooks";
 import type { Status } from "../types";
 import { parseAnsi } from "../utils/ansi";
@@ -20,20 +20,35 @@ const statusLine = (status: Status): { text: string; style: CSSProperties } => {
   }
 };
 
+/** Memoized so that a redrawn progress bar only re-renders its own line. */
+const Line = memo<{ text: string }>(({ text }) => (
+  <div>
+    {parseAnsi(text).map((segment, i) => (
+      // Segments are positional, so the index is the identity.
+      <span key={i} style={segment.style}>
+        {segment.text}
+      </span>
+    ))}
+    {/* Gives blank lines their height. */}
+    {"\n"}
+  </div>
+));
+
 export const Terminal: FC<{ session: Session }> = ({ session }) => {
-  const { status, output, start, send, reset } = session;
+  const { status, transcript, start, send, reset } = session;
   const [input, setInput] = useState("");
   const outputRef = useRef<HTMLDivElement>(null);
   const sendRef = useRef<HTMLDivElement>(null);
-  const segments = useMemo(() => parseAnsi(output), [output]);
+  const { first, lines } = transcript;
+  const hasOutput = lines.some((line) => line !== "");
 
-  // Follow the tail as output streams in. `output` is the trigger, not a value
+  // Follow the tail as output streams in. `transcript` is the trigger, not a value
   // the effect reads, so Biome can't see why it belongs in the dependency list.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on every new chunk
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on every update
   useEffect(() => {
     const box = outputRef.current;
     if (box) box.scrollTop = box.scrollHeight;
-  }, [output]);
+  }, [transcript]);
 
   const handleSend = () => {
     const text = input;
@@ -55,14 +70,8 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
   return (
     <div style={STYLES.terminal}>
       <div ref={outputRef} style={STYLES.outputBox}>
-        {segments.length > 0 ? (
-          segments.map((segment, i) => (
-            // Segments are positional and rebuilt from the whole transcript, so
-            // the index is the identity.
-            <span key={i} style={segment.style}>
-              {segment.text}
-            </span>
-          ))
+        {hasOutput ? (
+          lines.map((line, i) => <Line key={first + i} text={line} />)
         ) : (
           <span style={STYLES.placeholder}>
             {isIdle ? `Press Run to start ${UPDATE_COMMAND}.` : "Starting…"}

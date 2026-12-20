@@ -3,8 +3,8 @@ import sys
 import tempfile
 import types
 
-# Decky Loader injects `decky` at runtime; stand in for the parts main.py uses.
-# This has to happen before any test module imports main.
+# Decky Loader injects `decky` at runtime; stand in for the parts the plugin uses.
+# This has to happen before any test module imports the plugin.
 decky = types.ModuleType("decky")
 
 

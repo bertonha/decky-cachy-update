@@ -20,8 +20,12 @@ const subscribe = <Args extends unknown[]>(
   return () => removeEventListener<Args>(event, listener);
 };
 
-export const onOutput = (listener: (chunk: string) => void) =>
-  subscribe<[string]>(EVENT_OUTPUT, listener);
+/**
+ * `lines` replaces everything from line `start` on, and lines before `first` have
+ * been dropped. Lines are numbered from the start of the run.
+ */
+export const onOutput = (listener: (first: number, start: number, lines: string[]) => void) =>
+  subscribe<[number, number, string[]]>(EVENT_OUTPUT, listener);
 
 export const onExit = (listener: (code: number) => void) =>
   subscribe<[number]>(EVENT_EXIT, listener);

@@ -1,13 +1,14 @@
 import { toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getState, killSession, onExit, onOutput, sendInput, startSession } from "../api";
-import type { Status } from "../types";
+import type { Status, Transcript } from "../types";
 import { safeAsync } from "../utils";
 import { UPDATE_COMMAND } from "../utils/constants";
+import { applyUpdate, EMPTY_TRANSCRIPT } from "../utils/transcript";
 
 export interface Session {
   status: Status;
-  output: string;
+  transcript: Transcript;
   start: () => Promise<void>;
   send: (text: string) => Promise<void>;
   kill: () => Promise<void>;
@@ -17,7 +18,7 @@ export interface Session {
 /**
  * Mirrors the backend session. Output arrives as pushed events rather than by
  * polling; `sync` pulls the authoritative transcript on mount and once a run
- * fails, which also covers anything emitted while the panel was being remounted.
+ * fails, which also covers anything emitted while the page was being remounted.
  */
 export interface SessionOptions {
   autoStart?: boolean;
@@ -27,7 +28,13 @@ export interface SessionOptions {
 
 export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}): Session => {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const [output, setOutput] = useState("");
+  const [transcript, setTranscriptState] = useState(EMPTY_TRANSCRIPT);
+  // Mirrored in a ref so output events can tell whether they fit what's there.
+  const transcriptRef = useRef(EMPTY_TRANSCRIPT);
+  const setTranscript = useCallback((next: Transcript) => {
+    transcriptRef.current = next;
+    setTranscriptState(next);
+  }, []);
   // Kept in a ref so a new callback identity doesn't resubscribe the events.
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
@@ -38,24 +45,23 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
     let next: Status;
     if (state.running) next = { kind: "running" };
     else if (state.exit_code !== null) next = { kind: "exited", code: state.exit_code };
-    else if (state.output) next = { kind: "killed" };
     else next = { kind: "idle" };
-    setOutput(state.output);
+    setTranscript({ first: state.first, lines: state.lines });
     setStatus(next);
     return next;
-  }, []);
+  }, [setTranscript]);
 
   // Discards the finished session on the backend as well, so the transcript and
   // exit code can't be restored by the next sync(); the panel comes back on a
   // clean Run button instead of the previous run's result.
   const reset = useCallback(async () => {
-    setOutput("");
+    setTranscript(EMPTY_TRANSCRIPT);
     setStatus({ kind: "idle" });
     await safeAsync(killSession, "useSession -> reset");
-  }, []);
+  }, [setTranscript]);
 
   const start = useCallback(async () => {
-    setOutput("");
+    setTranscript(EMPTY_TRANSCRIPT);
     setStatus({ kind: "running" });
     const result = await safeAsync(startSession, "useSession -> start");
     if (result?.started) return;
@@ -64,10 +70,14 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
     if (current?.kind !== "running") {
       setStatus({ kind: "error", message: `Could not start ${UPDATE_COMMAND}.` });
     }
-  }, [sync]);
+  }, [sync, setTranscript]);
 
   useEffect(() => {
-    const offOutput = onOutput((chunk) => setOutput((prev) => prev + chunk));
+    const offOutput = onOutput((first, start, lines) => {
+      const next = applyUpdate(transcriptRef.current, first, start, lines);
+      if (next) setTranscript(next);
+      else void sync();
+    });
     const offExit = onExit((code) => {
       // A successful update has nothing left to report, so the session is
       // discarded and the owner is told (the page closes itself). A failure
@@ -78,7 +88,7 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
         return;
       }
       setStatus({ kind: "exited", code });
-      // Trailing chunks may still be in flight; the backend transcript wins.
+      // Trailing updates may still be in flight; the backend transcript wins.
       void sync();
     });
     // Auto-start only from a clean slate: never over a run that is still going
@@ -90,7 +100,7 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
       offOutput();
       offExit();
     };
-  }, [sync, reset, start, autoStart]);
+  }, [sync, reset, start, autoStart, setTranscript]);
 
   const send = useCallback(async (text: string) => {
     await safeAsync(() => sendInput(`${text}\n`), "useSession -> send");
@@ -108,5 +118,5 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
     }
   }, []);
 
-  return { status, output, start, send, kill, reset };
+  return { status, transcript, start, send, kill, reset };
 };
