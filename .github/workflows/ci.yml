@@ -5,9 +5,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # The release workflow runs these checks on the tag it's about to publish.
+  workflow_call:
+    inputs:
+      ref:
+        type: string
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -19,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: pnpm/action-setup@v6
 
@@ -29,11 +36,17 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Check that the versions agree
+        run: scripts/check-version-sync.sh
+
       - name: Typecheck
         run: pnpm typecheck
 
       - name: Lint and format check
         run: pnpm lint
+
+      - name: Test
+        run: pnpm test
 
       - name: Build
         run: pnpm build
@@ -43,6 +56,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: astral-sh/setup-uv@v10.4.2
 
@@ -66,6 +81,8 @@ jobs:
     needs: [frontend, backend]
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: pnpm/action-setup@v6
 
