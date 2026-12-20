@@ -1,6 +1,7 @@
 [project]
 name = "decky-cachy-update"
-version = "0.0.12"
+# Unused, but required: the plugin's version is the one in package.json.
+version = "0"
 description = "Run cachy-update from the Steam Deck quick-access menu"
 requires-python = ">=3.11"
 

@@ -72,8 +72,7 @@ prek run --all-files  # run everything on demand
 
 They cover ruff (lint + format), `ty check` and biome (lint + format), all using the
 versions from the lockfiles so they match CI, plus `tsc --noEmit`, shellcheck,
-actionlint, whitespace and JSON/YAML/TOML sanity checks, an up-to-date `uv.lock`, and
-a guard that keeps the `version` in `package.json` and `pyproject.toml` in sync.
+actionlint, whitespace and JSON/YAML/TOML sanity checks, and an up-to-date `uv.lock`.
 
 ### Architecture
 
@@ -95,16 +94,14 @@ which the frontend falls back on when a run fails or an update doesn't fit its c
 
 ### Releasing
 
-Bump `version` in `package.json`, and in `pyproject.toml` and `uv.lock` with
-`uv version` (hooks check they all match). Commit, then push a matching tag:
+Bump `version` in `package.json`, commit, then push a matching tag:
 
 ```bash
-uv version 0.0.12
 git tag v0.0.12 && git push --tags
 ```
 
 The release workflow runs the CI checks on the tag, verifies it matches `package.json`,
-builds the zip, and attaches it to a GitHub release.
+and attaches the zip those checks built to a GitHub release.
 
 ## License
 

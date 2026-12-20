@@ -51,7 +51,6 @@ repos:
         pass_filenames: false
         files: \.pyi?$|^(pyproject\.toml|uv\.lock)$
 
-      # uv.lock records the project version too, so a bump has to refresh it.
       - id: uv-lock
         name: uv.lock is up to date
         entry: uv lock --check
@@ -76,15 +75,6 @@ repos:
         language: system
         pass_filenames: false
         files: \.tsx?$|^(tsconfig\.json|package\.json)$
-
-      # The release workflow only verifies the tag against package.json; this
-      # keeps pyproject.toml from silently drifting away from it.
-      - id: version-sync
-        name: package.json and pyproject.toml agree on version
-        entry: scripts/check-version-sync.sh
-        language: script
-        pass_filenames: false
-        files: ^(package\.json|pyproject\.toml)$
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.12.0.1

@@ -22,7 +22,7 @@ jobs:
       ref: ${{ inputs.tag || github.ref }}
 
   release:
-    name: Build and publish
+    name: Publish
     needs: checks
     runs-on: ubuntu-latest
     steps:
@@ -33,25 +33,18 @@ jobs:
           # needs the full history and every tag, not the default shallow clone.
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
       - name: Verify the tag matches package.json
         run: |
           tag="${{ inputs.tag || github.ref_name }}"
-          version="v$(node -p "require('./package.json').version")"
+          version="v$(jq -r .version package.json)"
           if [ "$tag" != "$version" ]; then
             echo "::error::Tag $tag does not match package.json version $version"
             exit 1
           fi
 
-      - run: pnpm package
+      - uses: actions/download-artifact@v8
+        with:
+          name: decky-cachy-update
 
       # GitHub's own generated notes list merged pull requests, so a release made
       # of commits pushed straight to main comes out empty. Build the changelog

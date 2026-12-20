@@ -36,9 +36,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Check that the versions agree
-        run: scripts/check-version-sync.sh
-
       - name: Typecheck
         run: pnpm typecheck
 
@@ -48,8 +45,15 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Build
-        run: pnpm build
+      - name: Package
+        run: pnpm package
+
+      # The release workflow publishes this very file.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: decky-cachy-update
+          path: decky-cachy-update.zip
+          if-no-files-found: error
 
   backend:
     name: Backend
@@ -74,29 +78,3 @@ jobs:
 
       - name: Test
         run: uv run pytest
-
-  package:
-    name: Package
-    runs-on: ubuntu-latest
-    needs: [frontend, backend]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm package
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: decky-cachy-update
-          path: decky-cachy-update.zip
-          if-no-files-found: error
