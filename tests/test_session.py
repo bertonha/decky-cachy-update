@@ -1,24 +1,13 @@
 import asyncio
-import logging
 import os
-import sys
-import tempfile
-import types
-import unittest
-from pathlib import Path
+import signal
+from collections.abc import AsyncIterator
 from unittest import mock
 
-# Decky Loader injects `decky` at runtime; stand in for the parts main.py uses.
-decky = types.ModuleType("decky")
-decky.logger = logging.getLogger("decky-test")
-decky.logger.addHandler(logging.NullHandler())
-decky.logger.propagate = False
-decky.DECKY_PLUGIN_RUNTIME_DIR = tempfile.gettempdir()
-decky.emit = mock.AsyncMock()
-sys.modules["decky"] = decky
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pytest
 
-import main  # noqa: E402
+import decky
+import main
 
 LOOP = "while :; do sleep 0.05; done"
 OBEDIENT = f"echo ready; {LOOP}"
@@ -42,98 +31,113 @@ def group_alive(pgid: int) -> bool:
     return True
 
 
-class SessionTest(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self) -> None:
-        for name, value in (("INTERRUPT_GRACE_SECONDS", 1.0), ("KILL_GRACE_SECONDS", 0.5)):
-            patcher = mock.patch.object(main, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        decky.emit.reset_mock()
-        self.plugin = main.Plugin()
-        await self.plugin._main()
-        self.addAsyncCleanup(self.plugin._unload)
-
-    async def start(self, command: str) -> main.Session:
-        with mock.patch.object(main, "UPDATE_COMMAND", command):
-            self.assertEqual(await self.plugin.start_session(), {"started": True})
-        session = self.plugin._session
-        assert session is not None
-        return session
-
-    async def start_ready(self, command: str) -> main.Session:
-        session = await self.start(command)
-        async with asyncio.timeout(5):
-            while "ready" not in session.transcript():
-                await asyncio.sleep(0.01)
-        return session
-
-    async def test_exit_is_reported_with_its_code(self) -> None:
-        session = await self.start("echo hello; exit 7")
-        async with asyncio.timeout(5):
-            await session.monitor
-            while "hello" not in session.transcript():
-                await asyncio.sleep(0.01)
-        decky.emit.assert_any_await(main.EVENT_EXIT, 7)
-        state = await self.plugin.get_state()
-        self.assertEqual((state["running"], state["exit_code"]), (False, 7))
-
-    async def test_start_refuses_while_running(self) -> None:
-        session = await self.start_ready(OBEDIENT)
-        self.assertEqual(await self.plugin.start_session(), {"started": False})
-        self.assertIs(self.plugin._session, session)
-        self.assertTrue(session.running)
-
-    async def test_concurrent_starts_run_once(self) -> None:
-        with mock.patch.object(main, "UPDATE_COMMAND", OBEDIENT):
-            results = await asyncio.gather(self.plugin.start_session(), self.plugin.start_session())
-        self.assertEqual([r["started"] for r in results], [True, False])
-
-    async def test_start_waits_for_a_stopping_run(self) -> None:
-        old = await self.start_ready(IGNORES_INT)
-        kill = asyncio.create_task(self.plugin.kill_session())
-        await asyncio.sleep(0.1)
-        self.assertTrue(group_alive(old.proc.pid))
-        new = await self.start(OBEDIENT)
-        self.assertFalse(group_alive(old.proc.pid))
-        self.assertTrue(new.running)
-        self.assertEqual(await kill, {"ok": True})
-
-    async def test_stop_interrupts_before_signalling(self) -> None:
-        session = await self.start_ready(OBEDIENT)
-        with mock.patch.object(self.plugin, "_signal_group") as signal_group:
-            self.assertEqual(await self.plugin.kill_session(), {"ok": True})
-        signal_group.assert_not_called()
-        self.assertFalse(group_alive(session.proc.pid))
-
-    async def test_stop_keeps_draining_output(self) -> None:
-        session = await self.start_ready(NOISY_CLEANUP)
-        with mock.patch.object(main, "INTERRUPT_GRACE_SECONDS", 5.0):
-            self.assertEqual(await self.plugin.kill_session(), {"ok": True})
-        self.assertEqual(session.proc.returncode, 3)
-
-    async def test_stop_escalates_to_sigkill(self) -> None:
-        session = await self.start_ready(IGNORES_INT_AND_TERM)
-        self.assertEqual(await self.plugin.kill_session(), {"ok": True})
-        self.assertFalse(group_alive(session.proc.pid))
-
-    async def test_stop_covers_processes_outliving_the_shell(self) -> None:
-        session = await self.start_ready(LEAVES_CHILD)
-        self.assertEqual(await self.plugin.kill_session(), {"ok": True})
-        self.assertFalse(group_alive(session.proc.pid))
-
-    async def test_failure_to_stop_is_reported(self) -> None:
-        session = await self.start_ready(IGNORES_INT_AND_TERM)
-        # Stands in for root's processes, which the plugin may not signal.
-        with mock.patch.object(self.plugin, "_signal_group"):
-            self.assertEqual(await self.plugin.kill_session(), {"ok": False})
-        main.Plugin._signal_group(session, main.signal.SIGKILL)
-        self.assertTrue(await self.plugin._wait_gone(session, 2.0))
-
-    async def test_killed_run_reports_no_exit(self) -> None:
-        await self.start_ready(OBEDIENT)
-        await self.plugin.kill_session()
-        self.assertNotIn(main.EVENT_EXIT, [c.args[0] for c in decky.emit.await_args_list])
+@pytest.fixture
+def emit(monkeypatch: pytest.MonkeyPatch) -> mock.AsyncMock:
+    emit = mock.AsyncMock()
+    monkeypatch.setattr(decky, "emit", emit)
+    return emit
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.fixture
+async def plugin(
+    monkeypatch: pytest.MonkeyPatch, emit: mock.AsyncMock
+) -> AsyncIterator[main.Plugin]:
+    monkeypatch.setattr(main, "INTERRUPT_GRACE_SECONDS", 1.0)
+    monkeypatch.setattr(main, "KILL_GRACE_SECONDS", 0.5)
+    plugin = main.Plugin()
+    await plugin._main()
+    yield plugin
+    await plugin._unload()
+
+
+async def start(plugin: main.Plugin, command: str) -> main.Session:
+    with mock.patch.object(main, "UPDATE_COMMAND", command):
+        assert await plugin.start_session() == {"started": True}
+    assert plugin._session is not None
+    return plugin._session
+
+
+async def wait_for_output(session: main.Session, text: str) -> None:
+    async with asyncio.timeout(5):
+        while text not in session.transcript():
+            await asyncio.sleep(0.01)
+
+
+async def start_ready(plugin: main.Plugin, command: str) -> main.Session:
+    session = await start(plugin, command)
+    await wait_for_output(session, "ready")
+    return session
+
+
+async def test_exit_is_reported_with_its_code(plugin: main.Plugin, emit: mock.AsyncMock) -> None:
+    session = await start(plugin, "echo hello; exit 7")
+    await wait_for_output(session, "hello")
+    assert session.monitor is not None
+    async with asyncio.timeout(5):
+        await session.monitor
+    emit.assert_any_await(main.EVENT_EXIT, 7)
+    state = await plugin.get_state()
+    assert (state["running"], state["exit_code"]) == (False, 7)
+
+
+async def test_start_refuses_while_running(plugin: main.Plugin) -> None:
+    session = await start_ready(plugin, OBEDIENT)
+    assert await plugin.start_session() == {"started": False}
+    assert plugin._session is session
+    assert session.running
+
+
+async def test_concurrent_starts_run_once(plugin: main.Plugin) -> None:
+    with mock.patch.object(main, "UPDATE_COMMAND", OBEDIENT):
+        results = await asyncio.gather(plugin.start_session(), plugin.start_session())
+    assert [r["started"] for r in results] == [True, False]
+
+
+async def test_start_waits_for_a_stopping_run(plugin: main.Plugin) -> None:
+    old = await start_ready(plugin, IGNORES_INT)
+    kill = asyncio.create_task(plugin.kill_session())
+    await asyncio.sleep(0.1)
+    assert group_alive(old.proc.pid)
+    new = await start(plugin, OBEDIENT)
+    assert not group_alive(old.proc.pid)
+    assert new.running
+    assert await kill == {"ok": True}
+
+
+async def test_stop_interrupts_before_signalling(plugin: main.Plugin) -> None:
+    session = await start_ready(plugin, OBEDIENT)
+    with mock.patch.object(plugin, "_signal_group") as signal_group:
+        assert await plugin.kill_session() == {"ok": True}
+    signal_group.assert_not_called()
+    assert not group_alive(session.proc.pid)
+
+
+async def test_stop_keeps_draining_output(
+    plugin: main.Plugin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(main, "INTERRUPT_GRACE_SECONDS", 5.0)
+    session = await start_ready(plugin, NOISY_CLEANUP)
+    assert await plugin.kill_session() == {"ok": True}
+    assert session.proc.returncode == 3
+
+
+@pytest.mark.parametrize("command", [IGNORES_INT_AND_TERM, LEAVES_CHILD])
+async def test_stop_leaves_nothing_behind(plugin: main.Plugin, command: str) -> None:
+    session = await start_ready(plugin, command)
+    assert await plugin.kill_session() == {"ok": True}
+    assert not group_alive(session.proc.pid)
+
+
+async def test_failure_to_stop_is_reported(plugin: main.Plugin) -> None:
+    session = await start_ready(plugin, IGNORES_INT_AND_TERM)
+    # Stands in for root's processes, which the plugin may not signal.
+    with mock.patch.object(plugin, "_signal_group"):
+        assert await plugin.kill_session() == {"ok": False}
+    plugin._signal_group(session, signal.SIGKILL)
+    assert await plugin._wait_gone(session, 2.0)
+
+
+async def test_killed_run_reports_no_exit(plugin: main.Plugin, emit: mock.AsyncMock) -> None:
+    await start_ready(plugin, OBEDIENT)
+    await plugin.kill_session()
+    assert main.EVENT_EXIT not in [call.args[0] for call in emit.await_args_list]

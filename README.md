@@ -43,17 +43,16 @@ pnpm package    # build and produce decky-cachy-update.zip
 pnpm serve      # serve the zip on the LAN; --short serves it as a.zip
 ```
 
-Python is linted and formatted with [ruff](https://docs.astral.sh/ruff/):
+The backend's development tools are managed with [uv](https://docs.astral.sh/uv/),
+which also installs the right Python version. The plugin itself has no Python
+dependencies.
 
 ```bash
-uvx ruff check .
-uvx ruff format .
-```
-
-Backend tests use only the standard library (Python 3.11+):
-
-```bash
-python3 -m unittest discover tests
+uv sync               # install the tools (uv run also does this on demand)
+uv run ruff check     # lint
+uv run ruff format    # format
+uv run ty check       # typecheck
+uv run pytest         # test
 ```
 
 ### Pre-commit hooks
@@ -67,10 +66,10 @@ prek install          # once, to enable the hooks on commit
 prek run --all-files  # run everything on demand
 ```
 
-They cover ruff (lint + format), biome (lint + format, using the version from the
-lockfile so it matches CI), `tsc --noEmit`, shellcheck, actionlint, whitespace and
-JSON/YAML/TOML sanity checks, and a guard that keeps the `version` in
-`package.json` and `pyproject.toml` in sync.
+They cover ruff (lint + format), `ty check` and biome (lint + format), all using the
+versions from the lockfiles so they match CI, plus `tsc --noEmit`, shellcheck,
+actionlint, whitespace and JSON/YAML/TOML sanity checks, an up-to-date `uv.lock`, and
+a guard that keeps the `version` in `package.json` and `pyproject.toml` in sync.
 
 ### Architecture
 
@@ -88,10 +87,11 @@ transcript that the frontend reconciles against when a run ends.
 
 ### Releasing
 
-Bump `version` in `package.json` and `pyproject.toml` (a hook checks they match),
-then push a matching tag:
+Bump `version` in `package.json`, and in `pyproject.toml` and `uv.lock` with
+`uv version` (hooks check they all match). Commit, then push a matching tag:
 
 ```bash
+uv version 0.0.10
 git tag v0.0.10 && git push --tags
 ```
 

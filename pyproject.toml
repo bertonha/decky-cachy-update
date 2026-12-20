@@ -4,6 +4,19 @@ version = "0.0.10"
 description = "Run cachy-update from the Steam Deck quick-access menu"
 requires-python = ">=3.11"
 
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
+
+# The plugin runs on Decky Loader's own Python and has no dependencies; uv only
+# manages the development tools.
+[tool.uv]
+package = false
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
@@ -24,3 +37,9 @@ select = [
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -25,15 +25,40 @@ repos:
       - id: check-executables-have-shebangs
       - id: check-added-large-files
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.8
-    hooks:
-      - id: ruff-check
-        args: [--fix]
-      - id: ruff-format
-
   - repo: local
     hooks:
+      # The Python tools come from uv.lock, so they are always the same versions
+      # CI runs. --force-exclude keeps ruff's own excludes working on the file
+      # names the hook passes in.
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --locked ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --locked ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+
+      - id: ty
+        name: ty check
+        entry: uv run --locked ty check
+        language: system
+        pass_filenames: false
+        files: \.pyi?$|^(pyproject\.toml|uv\.lock)$
+
+      # uv.lock records the project version too, so a bump has to refresh it.
+      - id: uv-lock
+        name: uv.lock is up to date
+        entry: uv lock --check
+        language: system
+        pass_filenames: false
+        files: ^(pyproject\.toml|uv\.lock)$
+
       # Biome comes from the lockfile rather than a hook-managed install, so it
       # is always the same version CI runs.
       - id: biome-check

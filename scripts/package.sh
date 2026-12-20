@@ -12,7 +12,7 @@ OUT_DIR="out"
 rm -rf "$OUT_DIR" "$ZIP_NAME"
 mkdir -p "$OUT_DIR/$PLUGIN_NAME/dist"
 
-cp plugin.json main.py package.json "$OUT_DIR/$PLUGIN_NAME/"
+cp plugin.json main.py package.json LICENSE "$OUT_DIR/$PLUGIN_NAME/"
 cp dist/index.js "$OUT_DIR/$PLUGIN_NAME/dist/"
 
 if command -v zip >/dev/null; then

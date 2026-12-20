@@ -12,6 +12,7 @@ __pycache__/
 *.py[cod]
 .venv/
 .ruff_cache/
+.pytest_cache/
 
 # Decky
 # The loader injects its own copy of these at runtime; never commit them.
