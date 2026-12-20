@@ -72,7 +72,7 @@ repos:
       # and checks the project as a whole.
       - id: typecheck
         name: tsc --noEmit
-        entry: pnpm exec tsc --noEmit
+        entry: pnpm typecheck
         language: system
         pass_filenames: false
         files: \.tsx?$|^(tsconfig\.json|package\.json)$

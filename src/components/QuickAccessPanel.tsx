@@ -1,10 +1,13 @@
 import { ButtonItem, Navigation, PanelSection, PanelSectionRow } from "@decky/ui";
 import type { FC } from "react";
-import { requestAutoRun } from "../utils/autoRun";
+import { startSession } from "../api";
+import { safeAsync } from "../utils";
 import { PAGE_ROUTE } from "../utils/constants";
 
-const openFullScreen = () => {
-  requestAutoRun();
+const runUpdate = () => {
+  // Started here rather than by the page, which only shows what the backend is doing.
+  // If a run is already in progress this does nothing, and the page shows that one.
+  void safeAsync(startSession, "QuickAccessPanel -> runUpdate");
   Navigation.Navigate(PAGE_ROUTE);
   Navigation.CloseSideMenus();
 };
@@ -12,7 +15,7 @@ const openFullScreen = () => {
 export const QuickAccessPanel: FC = () => (
   <PanelSection>
     <PanelSectionRow>
-      <ButtonItem layout="below" onClick={openFullScreen}>
+      <ButtonItem layout="below" onClick={runUpdate}>
         Run update
       </ButtonItem>
     </PanelSectionRow>

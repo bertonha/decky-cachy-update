@@ -1,7 +1,16 @@
 import { toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getState, killSession, onExit, onOutput, sendInput, startSession } from "../api";
-import type { Status, Transcript } from "../types";
+import {
+  getState,
+  killSession,
+  onExit,
+  onOutput,
+  onPrompt,
+  onStart,
+  sendInput,
+  startSession,
+} from "../api";
+import type { Prompt, Status, Transcript } from "../types";
 import { safeAsync } from "../utils";
 import { UPDATE_COMMAND } from "../utils/constants";
 import { applyUpdate, EMPTY_TRANSCRIPT } from "../utils/transcript";
@@ -9,6 +18,7 @@ import { applyUpdate, EMPTY_TRANSCRIPT } from "../utils/transcript";
 export interface Session {
   status: Status;
   transcript: Transcript;
+  prompt: Prompt;
   start: () => Promise<void>;
   send: (text: string) => Promise<void>;
   kill: () => Promise<void>;
@@ -21,14 +31,14 @@ export interface Session {
  * fails, which also covers anything emitted while the page was being remounted.
  */
 export interface SessionOptions {
-  autoStart?: boolean;
   /** Called after a run exits with code 0 and the session has been reset. */
   onSuccess?: () => void;
 }
 
-export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}): Session => {
+export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [transcript, setTranscriptState] = useState(EMPTY_TRANSCRIPT);
+  const [prompt, setPrompt] = useState<Prompt>(null);
   // Mirrored in a ref so output events can tell whether they fit what's there.
   const transcriptRef = useRef(EMPTY_TRANSCRIPT);
   const setTranscript = useCallback((next: Transcript) => {
@@ -47,6 +57,7 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
     else if (state.exit_code !== null) next = { kind: "exited", code: state.exit_code };
     else next = { kind: "idle" };
     setTranscript({ first: state.first, lines: state.lines });
+    setPrompt(state.prompt);
     setStatus(next);
     return next;
   }, [setTranscript]);
@@ -60,9 +71,14 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
     await safeAsync(killSession, "useSession -> reset");
   }, [setTranscript]);
 
-  const start = useCallback(async () => {
+  const showStarting = useCallback(() => {
     setTranscript(EMPTY_TRANSCRIPT);
+    setPrompt(null);
     setStatus({ kind: "running" });
+  }, [setTranscript]);
+
+  const start = useCallback(async () => {
+    showStarting();
     const result = await safeAsync(startSession, "useSession -> start");
     if (result?.started) return;
     // The backend refuses to start over a run in progress; show that one instead.
@@ -70,14 +86,17 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
     if (current?.kind !== "running") {
       setStatus({ kind: "error", message: `Could not start ${UPDATE_COMMAND}.` });
     }
-  }, [sync, setTranscript]);
+  }, [sync, showStarting]);
 
   useEffect(() => {
+    // Runs can be started from elsewhere too, namely the quick-access menu.
+    const offStart = onStart(showStarting);
     const offOutput = onOutput((first, start, lines) => {
       const next = applyUpdate(transcriptRef.current, first, start, lines);
       if (next) setTranscript(next);
       else void sync();
     });
+    const offPrompt = onPrompt(setPrompt);
     const offExit = onExit((code) => {
       // A successful update has nothing left to report, so the session is
       // discarded and the owner is told (the page closes itself). A failure
@@ -91,16 +110,14 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
       // Trailing updates may still be in flight; the backend transcript wins.
       void sync();
     });
-    // Auto-start only from a clean slate: never over a run that is still going
-    // or a failed transcript the user hasn't dismissed yet.
-    void sync().then((initial) => {
-      if (autoStart && initial?.kind === "idle") void start();
-    });
+    void sync();
     return () => {
+      offStart();
       offOutput();
+      offPrompt();
       offExit();
     };
-  }, [sync, reset, start, autoStart, setTranscript]);
+  }, [sync, reset, showStarting, setTranscript]);
 
   const send = useCallback(async (text: string) => {
     await safeAsync(() => sendInput(`${text}\n`), "useSession -> send");
@@ -118,5 +135,5 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
     }
   }, []);
 
-  return { status, transcript, start, send, kill, reset };
+  return { status, transcript, prompt, start, send, kill, reset };
 };

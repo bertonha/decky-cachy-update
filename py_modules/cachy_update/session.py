@@ -11,8 +11,10 @@ import signal
 import struct
 import termios
 from collections.abc import Callable
+from typing import Literal
 
 import decky
+from cachy_update.inhibitor import SleepInhibitor
 from cachy_update.screen import Screen
 
 TERM_ROWS = 30
@@ -25,12 +27,20 @@ KILL_GRACE_SECONDS = 5.0
 STOP_POLL_SECONDS = 0.1
 # Progress bars redraw many times a second; the frontend needn't hear of each one.
 OUTPUT_INTERVAL_SECONDS = 0.1
+# Nothing announces a change of terminal modes, so they have to be polled.
+PROMPT_POLL_SECONDS = 0.25
+
 # A trailing escape sequence that the next read will complete. Holding it back
 # keeps a sequence split across two reads from leaking into the output.
 INCOMPLETE_TAIL = re.compile(r"\x1B(?:\[[0-?]*[ -/]*|[ -/]+|[\]PX^_][^\x07\x1B]{0,4096}\x1B?)?\Z")
 
 # Steam injects these into the plugin's environment and they break pacman/sudo.
 STRIPPED_ENV_VARS = ("LD_LIBRARY_PATH", "LD_LIBRARY_PATH_ORIG", "LD_PRELOAD")
+
+# "password", or "key" for a single key press. cachy-update only waits for a key before
+# it has installed anything or once it's done: 'Press "enter" to continue' after news
+# and 'Press "enter" to quit'.
+Prompt = Literal["password", "key"]
 
 
 def _runtime_dir(env: dict[str, str]) -> str:
@@ -52,11 +62,30 @@ def _runtime_dir(env: dict[str, str]) -> str:
     return decky.DECKY_PLUGIN_RUNTIME_DIR
 
 
+def _detect_prompt(local_modes: int) -> Prompt | None:
+    """Tell from the terminal's modes what kind of input the run is waiting for.
+
+    Only silent prompts can be told apart: one that shows what's typed looks the same
+    as a run that isn't waiting for anything.
+    """
+    if local_modes & termios.ECHO:
+        return None
+    # sudo turns echo off while a command runs too, but then passes Ctrl-C on as well.
+    if not local_modes & termios.ISIG:
+        return None
+    # Both bash waiting for a single key and newer versions of sudo read key by key
+    # rather than by line, but only bash leaves IEXTEN on.
+    if not local_modes & termios.ICANON and local_modes & termios.IEXTEN:
+        return "key"
+    return "password"
+
+
 class Session:
     """A single run attached to a pseudo-terminal.
 
     `on_output` gets the lines that changed, as described by Screen.take_update(),
-    and `on_exit` the exit code. Neither is called once close() has been.
+    `on_prompt` what kind of input the run is waiting for, if that can be told, and
+    `on_exit` the exit code. None of them is called once close() has been.
     """
 
     def __init__(
@@ -64,6 +93,7 @@ class Session:
         proc: asyncio.subprocess.Process,
         master_fd: int,
         on_output: Callable[[int, int, list[str]], None],
+        on_prompt: Callable[[Prompt | None], None],
         on_exit: Callable[[int], None],
     ) -> None:
         self.proc = proc
@@ -71,10 +101,14 @@ class Session:
         self.screen = Screen()
         self.reading = False
         self.monitor: asyncio.Task[None] | None = None
+        self.prompt: Prompt | None = None
         self._on_output = on_output
+        self._on_prompt = on_prompt
         self._on_exit = on_exit
         self._closing = False
         self._pending_output: asyncio.TimerHandle | None = None
+        self._prompt_poll: asyncio.TimerHandle | None = None
+        self._inhibitor = SleepInhibitor()
         self._decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self._carry = ""
 
@@ -83,6 +117,7 @@ class Session:
         cls,
         command: str,
         on_output: Callable[[int, int, list[str]], None],
+        on_prompt: Callable[[Prompt | None], None],
         on_exit: Callable[[int], None],
     ) -> "Session":
         env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV_VARS}
@@ -126,9 +161,11 @@ class Session:
             os.close(slave_fd)
 
         os.set_blocking(master_fd, False)
-        session = cls(proc, master_fd, on_output, on_exit)
+        session = cls(proc, master_fd, on_output, on_prompt, on_exit)
         session.reading = True
         asyncio.get_running_loop().add_reader(master_fd, session._on_readable)
+        session._poll_prompt()
+        await session._inhibitor.acquire(env)
         session.monitor = asyncio.create_task(session._monitor())
         return session
 
@@ -205,15 +242,35 @@ class Session:
         if not self.reading:
             return
         self.reading = False
+        if self._prompt_poll is not None:
+            self._prompt_poll.cancel()
         asyncio.get_running_loop().remove_reader(self.master_fd)
+
+    def _poll_prompt(self) -> None:
+        """Notice when the run starts or stops waiting for input."""
+        self._prompt_poll = asyncio.get_running_loop().call_later(
+            PROMPT_POLL_SECONDS, self._poll_prompt
+        )
+        try:
+            local_modes = termios.tcgetattr(self.master_fd)[3]
+        except termios.error:
+            return
+        prompt = _detect_prompt(local_modes)
+        if prompt != self.prompt:
+            self.prompt = prompt
+            if not self._closing:
+                self._on_prompt(prompt)
 
     async def _monitor(self) -> None:
         """Reap the child so `returncode` is set, and report that it ended."""
-        code = await self.proc.wait()
-        decky.logger.info("Session exited with code %s", code)
-        # A session being closed is not an exit worth reporting.
-        if not self._closing:
-            self._on_exit(code)
+        try:
+            code = await self.proc.wait()
+            decky.logger.info("Session exited with code %s", code)
+            # A session being closed is not an exit worth reporting.
+            if not self._closing:
+                self._on_exit(code)
+        finally:
+            await self._inhibitor.release()
 
     # ----------------------------------------------------------------- stopping
 

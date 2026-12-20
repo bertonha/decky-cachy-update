@@ -8,9 +8,11 @@ A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin that 
 - Real-time streaming output, pushed from the backend as it is produced
 - Send input to the running process (sudo password, confirmations, etc.)
 - The run gets a real controlling terminal, so `sudo` prompts behave normally
-- Closing the page mid-update asks whether to keep it running in the background or stop it
+- Closing the page mid-update asks first, then stops the update safely
 - Colors and in-place progress bars, including `pacman`'s parallel downloads
-- A notification when an update finishes, even if it was left in the background
+- Passwords are hidden as you type them
+- The output can be scrolled with the controller, and stays put while you read back
+- The system is kept awake while an update runs
 
 ## Requirements
 
@@ -26,11 +28,11 @@ A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin that 
 
 ## Usage
 
-Open the quick-access menu (···) → **CachyOS Update** → **Run cachy-update**
+Open the quick-access menu (···) → **CachyOS Update** → **Run update**. The update starts right away, or, if one is already running, the page shows it.
 
 Output streams in real-time. If the process asks for input (e.g. a sudo password or confirmation prompt), type it in the **Input** field and press **Send**.
 
-Pressing **Close** during an update offers to keep it running in the background (**Run update** brings it back) or to stop it. Stopping sends Ctrl-C first, so `pacman` can finish the package it is on, and only forces the issue if that is ignored.
+Pressing **Close** during an update asks whether to continue or to stop and close, unless `cachy-update` is only waiting for a key press, as at the end. Stopping sends Ctrl-C first, so `pacman` can finish the package it is on, and only forces the issue if that is ignored.
 
 ## Development
 
@@ -40,6 +42,7 @@ Requires Node.js 22+ and pnpm (pinned via `packageManager` — `corepack enable`
 pnpm install
 pnpm watch      # rebuild dist/index.js on change
 pnpm check      # typecheck + lint
+pnpm test       # test the interface against a fake backend
 pnpm package    # build and produce decky-cachy-update.zip
 pnpm serve      # serve the zip on the LAN; --short serves it as a.zip
 ```
@@ -78,6 +81,7 @@ a guard that keeps the `version` in `package.json` and `pyproject.toml` in sync.
 | --- | --- |
 | `main.py` | Backend entry point: the calls the frontend can make and the events it gets. |
 | `py_modules/cachy_update/session.py` | Runs `cachy-update` on a pty, and stops it safely. |
+| `py_modules/cachy_update/inhibitor.py` | Keeps the system awake during a run. |
 | `py_modules/cachy_update/screen.py` | Terminal model that turns raw output into lines. |
 | `src/api/` | Typed wrappers around the backend's callables and events. |
 | `src/hooks/useSession.ts` | Mirrors the backend session into React state. |
@@ -99,8 +103,8 @@ uv version 0.0.11
 git tag v0.0.11 && git push --tags
 ```
 
-The release workflow verifies the tag matches `package.json`, builds the zip, and
-attaches it to a GitHub release.
+The release workflow runs the CI checks on the tag, verifies it matches `package.json`,
+builds the zip, and attaches it to a GitHub release.
 
 ## License
 

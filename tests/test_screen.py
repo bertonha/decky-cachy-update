@@ -9,7 +9,7 @@ from cachy_update.session import Session
 
 def lines(*chunks: str) -> list[str]:
     """The lines on screen after a session reads `chunks` one at a time."""
-    session = Session(mock.Mock(), -1, mock.Mock(), mock.Mock())
+    session = Session(mock.Mock(), -1, mock.Mock(), mock.Mock(), mock.Mock())
     for chunk in chunks:
         session.feed(chunk.encode())
     return session.screen.render()
