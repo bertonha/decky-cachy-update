@@ -123,9 +123,3 @@ class Plugin:
         async with self._lock:
             await self._end_session()
         decky.logger.info("CachyOS Update plugin unloaded")
-
-    async def _uninstall(self) -> None:
-        decky.logger.info("CachyOS Update plugin uninstalled")
-
-    async def _migration(self) -> None:
-        pass

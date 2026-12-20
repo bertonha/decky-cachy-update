@@ -39,96 +39,46 @@ const color256 = (n: number): string | undefined => {
   return `rgb(${gray},${gray},${gray})`;
 };
 
-interface State {
-  fg?: string;
-  bg?: string;
-  bold?: boolean;
-  dim?: boolean;
-  italic?: boolean;
-  underline?: boolean;
-  inverse?: boolean;
-}
-
-const toStyle = (s: State): CSSProperties => {
-  const fg = s.inverse ? (s.bg ?? "#1a1a1a") : s.fg;
-  const bg = s.inverse ? (s.fg ?? "#e5e5e5") : s.bg;
+/** Turns a style as the backend writes it, e.g. `1;33` or `38;5;208`, into CSS. */
+const toStyle = (sgr: string): CSSProperties => {
   const style: CSSProperties = {};
+  let fg: string | undefined;
+  let bg: string | undefined;
+  let inverse = false;
+  const codes = sgr.split(";").map(Number);
+  while (codes.length > 0) {
+    const code = codes.shift() ?? 0;
+    if (code === 1) style.fontWeight = "bold";
+    else if (code === 2) style.opacity = 0.7;
+    else if (code === 3) style.fontStyle = "italic";
+    else if (code === 4) style.textDecoration = "underline";
+    else if (code === 7) inverse = true;
+    else if (code === 38 || code === 48) {
+      // Followed by `5;index` or `2;red;green;blue`.
+      const color =
+        codes.shift() === 5 ? color256(codes.shift() ?? -1) : `rgb(${codes.splice(0, 3).join()})`;
+      if (code === 38) fg = color;
+      else bg = color;
+    } else if (code >= 100) bg = PALETTE[code - 100 + 8];
+    else if (code >= 90) fg = PALETTE[code - 90 + 8];
+    else if (code >= 40) bg = PALETTE[code - 40];
+    else if (code >= 30) fg = PALETTE[code - 30];
+  }
+  if (inverse) [fg, bg] = [bg ?? "#1a1a1a", fg ?? "#e5e5e5"];
   if (fg) style.color = fg;
   if (bg) style.backgroundColor = bg;
-  if (s.bold) style.fontWeight = "bold";
-  if (s.dim) style.opacity = 0.7;
-  if (s.italic) style.fontStyle = "italic";
-  if (s.underline) style.textDecoration = "underline";
   return style;
 };
 
-/** Parses an extended color (`38;5;n` or `38;2;r;g;b`); returns the color and codes consumed. */
-const extendedColor = (codes: number[], i: number): [string | undefined, number] => {
-  if (codes[i + 1] === 5) return [color256(codes[i + 2] ?? -1), 2];
-  if (codes[i + 1] === 2) {
-    const [r, g, b] = [codes[i + 2], codes[i + 3], codes[i + 4]];
-    return [
-      r === undefined || g === undefined || b === undefined ? undefined : `rgb(${r},${g},${b})`,
-      4,
-    ];
-  }
-  return [undefined, 0];
-};
-
-const applySgr = (state: State, params: string): State => {
-  const codes = params === "" ? [0] : params.split(";").map((p) => (p === "" ? 0 : Number(p)));
-  let s = { ...state };
-  for (let i = 0; i < codes.length; i++) {
-    const c = codes[i];
-    if (c === undefined) continue;
-    if (c === 0) s = {};
-    else if (c === 1) s.bold = true;
-    else if (c === 2) s.dim = true;
-    else if (c === 3) s.italic = true;
-    else if (c === 4) s.underline = true;
-    else if (c === 7) s.inverse = true;
-    else if (c === 22) s.bold = s.dim = false;
-    else if (c === 23) s.italic = false;
-    else if (c === 24) s.underline = false;
-    else if (c === 27) s.inverse = false;
-    else if (c >= 30 && c <= 37) s.fg = PALETTE[c - 30];
-    else if (c >= 90 && c <= 97) s.fg = PALETTE[c - 90 + 8];
-    else if (c === 39) s.fg = undefined;
-    else if (c >= 40 && c <= 47) s.bg = PALETTE[c - 40];
-    else if (c >= 100 && c <= 107) s.bg = PALETTE[c - 100 + 8];
-    else if (c === 49) s.bg = undefined;
-    else if (c === 38 || c === 48) {
-      const [color, used] = extendedColor(codes, i);
-      if (c === 38) s.fg = color;
-      else s.bg = color;
-      i += used;
-    }
-  }
-  return s;
-};
-
-// SGR sequences, plus any other escape the backend let through, which is dropped.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching ESC is the point of an ANSI parser
-const ESCAPE = /\x1b\[([0-9;]*)m|\x1b(?:\[[0-?]*[ -/]*[@-~]|[@-~]|[0-9])?/g;
+const STYLED_RUN = /(?:\x1b\[([\d;]+)m)?([^\x1b]+)(?:\x1b\[m)?/g;
 
-/** Splits terminal output into styled segments, dropping non-color escapes. */
-export const parseAnsi = (input: string): AnsiSegment[] => {
-  const segments: AnsiSegment[] = [];
-  let state: State = {};
-  let last = 0;
-  const push = (text: string) => {
-    if (!text) return;
-    const style = toStyle(state);
-    const prev = segments[segments.length - 1];
-    // Merge with the previous run when nothing visible changed between them.
-    if (prev && JSON.stringify(prev.style) === JSON.stringify(style)) prev.text += text;
-    else segments.push({ text, style });
-  };
-  for (const match of input.matchAll(ESCAPE)) {
-    push(input.slice(last, match.index));
-    last = match.index + match[0].length;
-    if (match[1] !== undefined) state = applySgr(state, match[1]);
-  }
-  push(input.slice(last));
-  return segments;
-};
+/**
+ * Splits a line from the backend into styled segments. The backend has already worked
+ * out the styles, so each styled run is simply wrapped in its codes and a reset.
+ */
+export const parseAnsi = (line: string): AnsiSegment[] =>
+  Array.from(line.matchAll(STYLED_RUN), ([, sgr, text = ""]) => ({
+    text,
+    style: sgr ? toStyle(sgr) : {},
+  }));
