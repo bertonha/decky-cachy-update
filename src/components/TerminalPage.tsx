@@ -1,5 +1,5 @@
-import { DialogButton, Navigation } from "@decky/ui";
-import { type FC, useState } from "react";
+import { ConfirmModal, DialogButton, Navigation, showModal } from "@decky/ui";
+import { type FC, useEffect, useRef, useState } from "react";
 import { FaTimes } from "react-icons/fa";
 import { useSession } from "../hooks";
 import { consumeAutoRun } from "../utils/autoRun";
@@ -10,7 +10,8 @@ const close = () => Navigation.NavigateBack();
 
 /**
  * Full-screen view of the backend update session. The page closes itself once
- * a run succeeds; closing it by hand while a run is in progress kills that run.
+ * a run succeeds; closing it by hand while a run is in progress asks whether to
+ * leave that run going in the background or stop it.
  * A failed run's transcript survives closing and is restored on the next open.
  */
 export const TerminalPage: FC = () => {
@@ -18,11 +19,41 @@ export const TerminalPage: FC = () => {
   const [autoStart] = useState(consumeAutoRun);
   const session = useSession({ autoStart, onSuccess: close });
 
+  const isRunning = session.status.kind === "running";
+  const modalRef = useRef<ReturnType<typeof showModal> | null>(null);
+
+  // The question is moot once the run ends or the page goes away, and answering
+  // it late would navigate back a second time.
+  useEffect(() => {
+    if (!isRunning) return;
+    return () => {
+      modalRef.current?.Close();
+      modalRef.current = null;
+    };
+  }, [isRunning]);
+
   const handleClose = () => {
-    // The backend drops the session as soon as the kill call arrives, so there
-    // is no need to wait out the process's SIGTERM grace period before leaving.
-    if (session.status.kind === "running") void session.kill();
-    close();
+    if (!isRunning) {
+      close();
+      return;
+    }
+    modalRef.current = showModal(
+      <ConfirmModal
+        strTitle="Update in progress"
+        strDescription="Stopping now can leave the system partially updated. You can close this page and let the update finish in the background; Run update brings it back."
+        strOKButtonText="Keep running"
+        strMiddleButtonText="Stop update"
+        strCancelButtonText="Cancel"
+        onOK={close}
+        onMiddleButton={() => {
+          modalRef.current?.Close();
+          // Stopping can take a while; the backend sees it through on its own,
+          // and holds back any new run until it's done.
+          void session.kill();
+          close();
+        }}
+      />,
+    );
   };
 
   return (

@@ -8,7 +8,7 @@ A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin that 
 - Real-time streaming output, pushed from the backend as it is produced
 - Send input to the running process (sudo password, confirmations, etc.)
 - The run gets a real controlling terminal, so `sudo` prompts behave normally
-- **Kill** stops the whole process tree, not just the shell that started it
+- Closing the page mid-update asks whether to keep it running in the background or stop it
 - ANSI codes stripped for clean readable output
 
 ## Requirements
@@ -29,6 +29,8 @@ Open the quick-access menu (···) → **CachyOS Update** → **Run cachy-updat
 
 Output streams in real-time. If the process asks for input (e.g. a sudo password or confirmation prompt), type it in the **Input** field and press **Send**.
 
+Pressing **Close** during an update offers to keep it running in the background (**Run update** brings it back) or to stop it. Stopping sends Ctrl-C first, so `pacman` can finish the package it is on, and only forces the issue if that is ignored.
+
 ## Development
 
 Requires Node.js 22+ and pnpm (pinned via `packageManager` — `corepack enable` picks up the right version).
@@ -45,6 +47,12 @@ Python is linted and formatted with [ruff](https://docs.astral.sh/ruff/):
 ```bash
 uvx ruff check .
 uvx ruff format .
+```
+
+Backend tests use only the standard library (Python 3.11+):
+
+```bash
+python3 -m unittest discover tests
 ```
 
 ### Pre-commit hooks

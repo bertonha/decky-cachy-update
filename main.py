@@ -26,7 +26,11 @@ EVENT_EXIT = "cachy_update/exit"
 TERM_ROWS = 30
 TERM_COLS = 80
 READ_CHUNK_SIZE = 65536
+# pacman finishes the package it is on before honouring Ctrl-C, so it gets longer
+# than the signals that follow.
+INTERRUPT_GRACE_SECONDS = 15.0
 KILL_GRACE_SECONDS = 5.0
+STOP_POLL_SECONDS = 0.1
 # A full system upgrade prints a lot; keep only the tail the user could scroll to.
 MAX_TRANSCRIPT_CHARS = 200_000
 
@@ -115,17 +119,58 @@ class Session:
 class Plugin:
     _session: Session | None
     _emits: set[asyncio.Task[None]]
+    # Serializes starting and stopping, so a run can't start while the previous
+    # one is still shutting down.
+    _lock: asyncio.Lock
 
     async def _main(self) -> None:
         self._session = None
         self._emits = set()
+        self._lock = asyncio.Lock()
         decky.logger.info("CachyOS Update plugin loaded")
 
     # ---------------------------------------------------------------- frontend API
 
     async def start_session(self) -> dict[str, Any]:
-        await self._end_session()
+        async with self._lock:
+            if self._session is not None and self._session.running:
+                return {"started": False}
+            await self._end_session()
+            await self._spawn_session()
+        return {"started": True}
 
+    async def get_state(self) -> dict[str, Any]:
+        """Full current state, used by the frontend to sync on mount and after exit."""
+        session = self._session
+        if session is None:
+            return {"output": "", "running": False, "exit_code": None}
+        return {
+            "output": session.transcript(),
+            "running": session.running,
+            "exit_code": session.proc.returncode,
+        }
+
+    async def send_input(self, text: str) -> dict[str, Any]:
+        session = self._session
+        if session is None or not session.running:
+            return {"ok": False}
+        try:
+            os.write(session.master_fd, text.encode("utf-8"))
+        except OSError as e:
+            decky.logger.error("send_input failed: %s", e)
+            return {"ok": False}
+        return {"ok": True}
+
+    async def kill_session(self) -> dict[str, Any]:
+        async with self._lock:
+            return {"ok": await self._end_session()}
+
+    async def log_error(self, error: str) -> None:
+        decky.logger.error("FRONTEND: %s", error)
+
+    # ---------------------------------------------------------------- internals
+
+    async def _spawn_session(self) -> None:
         env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV_VARS}
         env["XDG_RUNTIME_DIR"] = _runtime_dir(env)
         # Lets tools that check $TERM (rather than just isatty) emit colors.
@@ -139,6 +184,9 @@ class Plugin:
             # makes the whole process tree killable as a single process group.
             os.setsid()
             fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
+            # An ignored SIGINT is inherited across exec, and would make the run
+            # deaf to the Ctrl-C that _stop() relies on.
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
 
         try:
             fcntl.ioctl(
@@ -175,38 +223,6 @@ class Plugin:
         session.monitor = asyncio.create_task(self._monitor(session))
 
         decky.logger.info("Session started: %s (pid %d)", UPDATE_COMMAND, proc.pid)
-        return {"started": True}
-
-    async def get_state(self) -> dict[str, Any]:
-        """Full current state, used by the frontend to sync on mount and after exit."""
-        session = self._session
-        if session is None:
-            return {"output": "", "running": False, "exit_code": None}
-        return {
-            "output": session.transcript(),
-            "running": session.running,
-            "exit_code": session.proc.returncode,
-        }
-
-    async def send_input(self, text: str) -> dict[str, Any]:
-        session = self._session
-        if session is None or not session.running:
-            return {"ok": False}
-        try:
-            os.write(session.master_fd, text.encode("utf-8"))
-        except OSError as e:
-            decky.logger.error("send_input failed: %s", e)
-            return {"ok": False}
-        return {"ok": True}
-
-    async def kill_session(self) -> dict[str, Any]:
-        await self._end_session()
-        return {"ok": True}
-
-    async def log_error(self, error: str) -> None:
-        decky.logger.error("FRONTEND: %s", error)
-
-    # ---------------------------------------------------------------- internals
 
     def _on_readable(self, session: Session) -> None:
         try:
@@ -248,41 +264,83 @@ class Plugin:
         if self._session is session:
             await decky.emit(EVENT_EXIT, code)
 
-    async def _end_session(self) -> None:
+    async def _end_session(self) -> bool:
+        """Discard the session, stopping it if needed. Call with the lock held.
+
+        Returns False if some of its processes outlived every attempt to stop them.
+        """
         session, self._session = self._session, None
         if session is None:
-            return
+            return True
 
+        stopped = await self._stop(session) if session.running else True
+
+        # Only now: a process blocked writing to an undrained pty can't exit.
         self._stop_reading(session)
 
-        if session.running:
-            self._signal_group(session, signal.SIGTERM)
-            try:
-                await asyncio.wait_for(session.proc.wait(), KILL_GRACE_SECONDS)
-            except TimeoutError:
-                decky.logger.warning("Session ignored SIGTERM, sending SIGKILL")
-                self._signal_group(session, signal.SIGKILL)
-                await session.proc.wait()
-
         if session.monitor is not None:
+            if session.running:
+                session.monitor.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await session.monitor
 
         with contextlib.suppress(OSError):
             os.close(session.master_fd)
+        return stopped
+
+    async def _stop(self, session: Session) -> bool:
+        # Ctrl-C goes first because the terminal delivers it: unlike our own
+        # signals it reaches sudo and pacman, which run as root, and pacman
+        # responds by stopping cleanly between packages.
+        with contextlib.suppress(OSError):
+            os.write(session.master_fd, b"\x03")
+        if await self._wait_gone(session, INTERRUPT_GRACE_SECONDS):
+            return True
+
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            decky.logger.warning("Session still running, sending %s", sig.name)
+            self._signal_group(session, sig)
+            if await self._wait_gone(session, KILL_GRACE_SECONDS):
+                return True
+
+        decky.logger.error("Session processes are still running after SIGKILL")
+        return False
+
+    async def _wait_gone(self, session: Session, timeout: float) -> bool:
+        """Wait for the whole process group to exit, not just the shell leading it."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while session.running or self._group_alive(session):
+            if loop.time() >= deadline:
+                return False
+            await asyncio.sleep(STOP_POLL_SECONDS)
+        return True
+
+    @staticmethod
+    def _group_alive(session: Session) -> bool:
+        try:
+            os.killpg(session.proc.pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            # Only processes we may not signal are left, i.e. root's.
+            return True
+        return True
 
     @staticmethod
     def _signal_group(session: Session, sig: signal.Signals) -> None:
-        # The child is a session leader, so this reaches sudo/pacman too.
+        # The child is a session leader, so its pid is the group's id, and stays
+        # so for any processes that outlive it.
         try:
-            os.killpg(os.getpgid(session.proc.pid), sig)
+            os.killpg(session.proc.pid, sig)
         except (ProcessLookupError, PermissionError) as e:
             decky.logger.warning("Could not signal process group: %s", e)
 
     # ---------------------------------------------------------------- lifecycle
 
     async def _unload(self) -> None:
-        await self._end_session()
+        async with self._lock:
+            await self._end_session()
         decky.logger.info("CachyOS Update plugin unloaded")
 
     async def _uninstall(self) -> None:

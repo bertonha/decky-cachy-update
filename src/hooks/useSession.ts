@@ -1,3 +1,4 @@
+import { toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getState, killSession, onExit, onOutput, sendInput, startSession } from "../api";
 import type { Status } from "../types";
@@ -57,10 +58,13 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
     setOutput("");
     setStatus({ kind: "running" });
     const result = await safeAsync(startSession, "useSession -> start");
-    if (!result?.started) {
+    if (result?.started) return;
+    // The backend refuses to start over a run in progress; show that one instead.
+    const current = await sync();
+    if (current?.kind !== "running") {
       setStatus({ kind: "error", message: `Could not start ${UPDATE_COMMAND}.` });
     }
-  }, []);
+  }, [sync]);
 
   useEffect(() => {
     const offOutput = onOutput((chunk) => setOutput((prev) => prev + chunk));
@@ -93,8 +97,15 @@ export const useSession = ({ autoStart = false, onSuccess }: SessionOptions = {}
   }, []);
 
   const kill = useCallback(async () => {
-    await safeAsync(killSession, "useSession -> kill");
+    const result = await safeAsync(killSession, "useSession -> kill");
     setStatus({ kind: "killed" });
+    // A toast, since the page has usually been closed by the time this is known.
+    if (!result?.ok) {
+      toaster.toast({
+        title: "CachyOS Update",
+        body: "The update could not be stopped and may still be running.",
+      });
+    }
   }, []);
 
   return { status, output, start, send, kill, reset };

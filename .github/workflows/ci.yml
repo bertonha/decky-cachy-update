@@ -52,6 +52,9 @@ jobs:
       - name: Format check
         run: ruff format --check
 
+      - name: Test
+        run: python3 -m unittest discover tests
+
   package:
     name: Package
     runs-on: ubuntu-latest
