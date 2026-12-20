@@ -10,6 +10,7 @@ A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin that 
 - The run gets a real controlling terminal, so `sudo` prompts behave normally
 - Closing the page mid-update asks whether to keep it running in the background or stop it
 - Colors and in-place progress bars, including `pacman`'s parallel downloads
+- A notification when an update finishes, even if it was left in the background
 
 ## Requirements
 

@@ -4,6 +4,7 @@ import { FaTimes } from "react-icons/fa";
 import { useSession } from "../hooks";
 import { consumeAutoRun } from "../utils/autoRun";
 import { STYLES } from "../utils/constants";
+import { setPageOpen } from "../utils/pageOpen";
 import { Terminal } from "./Terminal";
 
 const close = () => Navigation.NavigateBack();
@@ -18,6 +19,11 @@ export const TerminalPage: FC = () => {
   // Read once per mount, so a re-render can't consume someone else's request.
   const [autoStart] = useState(consumeAutoRun);
   const session = useSession({ autoStart, onSuccess: close });
+
+  useEffect(() => {
+    setPageOpen(true);
+    return () => setPageOpen(false);
+  }, []);
 
   const isRunning = session.status.kind === "running";
   const modalRef = useRef<ReturnType<typeof showModal> | null>(null);
