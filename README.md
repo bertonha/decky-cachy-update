@@ -97,7 +97,7 @@ which the frontend falls back on when a run fails or an update doesn't fit its c
 Bump `version` in `package.json`, commit, then push a matching tag:
 
 ```bash
-git tag v0.0.13 && git push --tags
+git tag vX.Y.Z && git push --tags
 ```
 
 The release workflow runs the CI checks on the tag, verifies it matches `package.json`,
