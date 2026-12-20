@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**", "*.js", "*.json"]
+    "includes": ["src/**", "tests/frontend/**", "*.js", "*.ts", "*.json"]
   },
   "formatter": {
     "enabled": true,
