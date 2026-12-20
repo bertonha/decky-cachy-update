@@ -67,7 +67,5 @@ export const STYLES = {
     fontSize: "13px",
   },
   placeholder: { color: "#888" },
-  statusSuccess: { color: "#22c55e", fontWeight: "bold", fontSize: "13px" },
   statusError: { color: "#ef4444", fontWeight: "bold", fontSize: "13px" },
-  statusNeutral: { color: "#e0e0e0", fontSize: "13px" },
 } satisfies Record<string, CSSProperties>;

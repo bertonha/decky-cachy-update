@@ -22,7 +22,6 @@ export interface Session {
   start: () => Promise<void>;
   send: (text: string) => Promise<void>;
   kill: () => Promise<void>;
-  reset: () => Promise<void>;
 }
 
 /**
@@ -63,8 +62,7 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
   }, [setTranscript]);
 
   // Discards the finished session on the backend as well, so the transcript and
-  // exit code can't be restored by the next sync(); the panel comes back on a
-  // clean Run button instead of the previous run's result.
+  // exit code can't be restored by the next sync().
   const reset = useCallback(async () => {
     setTranscript(EMPTY_TRANSCRIPT);
     setStatus({ kind: "idle" });
@@ -125,7 +123,6 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
 
   const kill = useCallback(async () => {
     const result = await safeAsync(killSession, "useSession -> kill");
-    setStatus({ kind: "killed" });
     // A toast, since the page has usually been closed by the time this is known.
     if (!result?.ok) {
       toaster.toast({
@@ -135,5 +132,5 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
     }
   }, []);
 
-  return { status, transcript, prompt, start, send, kill, reset };
+  return { status, transcript, prompt, start, send, kill };
 };

@@ -16,7 +16,7 @@ const openPage = () => render(<TerminalPage />);
 
 const expectRunning = () => {
   expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Run( again)?$/ })).toBeNull();
 };
 
 beforeEach(() => {
@@ -92,8 +92,9 @@ test("the page closes after a success and stays after a failure", async () => {
   expect(screen.getByText("Exited with code 1.")).toBeTruthy();
   expect(Navigation.NavigateBack).not.toHaveBeenCalled();
 
-  await press("Back");
-  await press("Run");
+  await press("Run again");
+  expectRunning();
+  expect(screen.queryByText("it broke")).toBeNull();
   await act(async () => fake.exit(0));
   expect(Navigation.NavigateBack).toHaveBeenCalledTimes(1);
 });

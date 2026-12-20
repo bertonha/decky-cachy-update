@@ -1,7 +1,6 @@
 import { DialogButton, Focusable, GamepadButton, ScrollPanelGroup, TextField } from "@decky/ui";
 import {
   type ComponentProps,
-  type CSSProperties,
   type FC,
   type HTMLAttributes,
   memo,
@@ -26,19 +25,10 @@ const FocusableBox = Focusable as FC<ComponentProps<typeof Focusable> & { focusa
 /** How close to the end, in pixels, still counts as following the output. */
 const FOLLOW_MARGIN = 24;
 
-const statusLine = (status: Status): { text: string; style: CSSProperties } => {
-  switch (status.kind) {
-    case "exited":
-      return status.code === 0
-        ? { text: "Done.", style: STYLES.statusSuccess }
-        : { text: `Exited with code ${status.code}.`, style: STYLES.statusError };
-    case "killed":
-      return { text: "Killed.", style: STYLES.statusNeutral };
-    case "error":
-      return { text: status.message, style: STYLES.statusError };
-    default:
-      return { text: "", style: STYLES.statusNeutral };
-  }
+/** What to say about a run that is over. */
+const resultText = (status: Status): string => {
+  if (status.kind === "exited") return `Exited with code ${status.code}.`;
+  return status.kind === "error" ? status.message : "";
 };
 
 /** Memoized so that a redrawn progress bar only re-renders its own line. */
@@ -56,7 +46,7 @@ const Line = memo<{ text: string }>(({ text }) => (
 ));
 
 export const Terminal: FC<{ session: Session }> = ({ session }) => {
-  const { status, transcript, prompt, start, send, reset } = session;
+  const { status, transcript, prompt, start, send } = session;
   const [input, setInput] = useState("");
   const outputRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
@@ -78,8 +68,8 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
 
   // Follow the tail as output streams in. This has to be a layout effect: a scroll
   // event seeing the new lines before the box has caught up would look like the user
-  // scrolling away. `transcript` is the trigger, not a value
-  // the effect reads, so Biome can't see why it belongs in the dependency list.
+  // scrolling away. `transcript` is the trigger, not a value the effect
+  // reads, so Biome can't see why it belongs in the dependency list.
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on every update
   useLayoutEffect(() => {
     const box = outputRef.current;
@@ -93,7 +83,6 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
     void send(text);
   };
 
-  const isIdle = status.kind === "idle";
   const isRunning = status.kind === "running";
 
   // The control row only appears once the session is known to be running, after
@@ -101,8 +90,6 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
   useEffect(() => {
     if (isRunning) sendRef.current?.focus();
   }, [isRunning]);
-
-  const { text: statusText, style: statusStyle } = statusLine(status);
 
   return (
     <div style={STYLES.terminal}>
@@ -124,23 +111,14 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
           </FocusableBox>
         ) : (
           <span style={STYLES.placeholder}>
-            {isIdle ? `Press Run to start ${UPDATE_COMMAND}.` : "Starting…"}
+            {isRunning ? "Starting…" : `Press Run to start ${UPDATE_COMMAND}.`}
           </span>
         )}
       </ScrollBox>
 
       {/* Pinned under the output: the box above takes all remaining height. */}
       <Focusable flow-children="horizontal" style={STYLES.controlRow}>
-        {isIdle && (
-          <>
-            <div style={STYLES.spacer} />
-            <DialogButton style={STYLES.smallButton} onClick={() => void start()}>
-              Run
-            </DialogButton>
-          </>
-        )}
-
-        {isRunning && (
+        {isRunning ? (
           <>
             <div style={STYLES.inputWrap}>
               <TextField
@@ -162,13 +140,11 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
               Send
             </DialogButton>
           </>
-        )}
-
-        {!isIdle && !isRunning && (
+        ) : (
           <>
-            <div style={{ ...statusStyle, ...STYLES.spacer }}>{statusText}</div>
-            <DialogButton style={STYLES.smallButton} onClick={() => void reset()}>
-              Back
+            <div style={{ ...STYLES.statusError, ...STYLES.spacer }}>{resultText(status)}</div>
+            <DialogButton style={STYLES.smallButton} onClick={() => void start()}>
+              {status.kind === "idle" ? "Run" : "Run again"}
             </DialogButton>
           </>
         )}

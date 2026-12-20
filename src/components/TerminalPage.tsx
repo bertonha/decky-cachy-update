@@ -12,7 +12,7 @@ const close = () => Navigation.NavigateBack();
  * Full-screen view of the backend update session. The page closes itself once
  * a run succeeds; closing it by hand while a run is in progress stops that run,
  * after asking.
- * A failed run's transcript stays until it's dismissed or another run starts.
+ * A failed run's transcript stays until another run starts.
  */
 export const TerminalPage: FC = () => {
   const session = useSession({ onSuccess: close });
