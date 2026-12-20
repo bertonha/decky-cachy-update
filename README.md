@@ -40,6 +40,7 @@ pnpm install
 pnpm watch      # rebuild dist/index.js on change
 pnpm check      # typecheck + lint
 pnpm package    # build and produce decky-cachy-update.zip
+pnpm serve      # serve the zip on the LAN; --short serves it as a.zip
 ```
 
 Python is linted and formatted with [ruff](https://docs.astral.sh/ruff/):
