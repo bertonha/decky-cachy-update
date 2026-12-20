@@ -11,6 +11,25 @@ interface Props {
 
 const Box = ({ children, ref }: Props) => <div ref={ref}>{children}</div>;
 
+/** B reaches Steam's elements as an event that bubbles; Escape plays its part here. */
+export const Focusable = ({
+  children,
+  ref,
+  onCancelButton,
+}: Props & { onCancelButton?: () => void }) => (
+  // biome-ignore lint/a11y/noStaticElementInteractions: stands in for a controller button
+  <div
+    ref={ref}
+    onKeyDown={(e) => {
+      if (e.key !== "Escape" || !onCancelButton) return;
+      e.stopPropagation();
+      onCancelButton();
+    }}
+  >
+    {children}
+  </div>
+);
+
 export const DialogButton = ({ children, onClick, ref }: Props) => (
   <button type="button" ref={ref} onClick={onClick}>
     {children}
@@ -24,16 +43,25 @@ export const TextField = ({
   placeholder,
   value,
   onChange,
+  onKeyDown,
 }: {
   type?: string;
   placeholder?: string;
   value?: string;
   onChange?: () => void;
-}) => <input type={type} placeholder={placeholder} value={value} onChange={onChange} />;
+  onKeyDown?: () => void;
+}) => (
+  <input
+    type={type}
+    placeholder={placeholder}
+    value={value}
+    onChange={onChange}
+    onKeyDown={onKeyDown}
+  />
+);
 
 export const DialogBodyText = Box;
 export const DialogHeader = Box;
-export const Focusable = Box;
 export const ModalRoot = Box;
 export const PanelSection = Box;
 export const PanelSectionRow = Box;

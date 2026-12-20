@@ -24,16 +24,16 @@ export interface Session {
   kill: () => Promise<void>;
 }
 
+interface SessionOptions {
+  /** Called after a run exits with code 0 and the session has been reset. */
+  onSuccess?: () => void;
+}
+
 /**
  * Mirrors the backend session. Output arrives as pushed events rather than by
  * polling; `sync` pulls the authoritative transcript on mount and once a run
  * fails, which also covers anything emitted while the page was being remounted.
  */
-export interface SessionOptions {
-  /** Called after a run exits with code 0 and the session has been reset. */
-  onSuccess?: () => void;
-}
-
 export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [transcript, setTranscriptState] = useState(EMPTY_TRANSCRIPT);

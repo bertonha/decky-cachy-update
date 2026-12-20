@@ -1,7 +1,8 @@
 import { definePlugin, routerHook } from "@decky/api";
 import { staticClasses } from "@decky/ui";
 import { FaSyncAlt } from "react-icons/fa";
-import { QuickAccessPanel, TerminalPage } from "./components";
+import { QuickAccessPanel } from "./components/QuickAccessPanel";
+import { TerminalPage } from "./components/TerminalPage";
 import { PAGE_ROUTE } from "./utils/constants";
 
 export default definePlugin(() => {

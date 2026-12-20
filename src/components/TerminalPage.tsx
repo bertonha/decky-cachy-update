@@ -1,7 +1,7 @@
-import { DialogButton, Navigation, showModal } from "@decky/ui";
+import { DialogButton, Focusable, Navigation, showModal } from "@decky/ui";
 import { type FC, useEffect, useRef } from "react";
 import { FaTimes } from "react-icons/fa";
-import { useSession } from "../hooks";
+import { useSession } from "../hooks/useSession";
 import { STYLES } from "../utils/constants";
 import { CloseDialog } from "./CloseDialog";
 import { Terminal } from "./Terminal";
@@ -10,8 +10,8 @@ const close = () => Navigation.NavigateBack();
 
 /**
  * Full-screen view of the backend update session. The page closes itself once
- * a run succeeds; closing it by hand while a run is in progress stops that run,
- * after asking.
+ * a run succeeds; closing it by hand, with the button or B, while a run is in
+ * progress stops that run, after asking.
  * A failed run's transcript stays until another run starts.
  */
 export const TerminalPage: FC = () => {
@@ -47,7 +47,7 @@ export const TerminalPage: FC = () => {
   };
 
   return (
-    <div style={STYLES.page}>
+    <Focusable style={STYLES.page} onCancelButton={handleClose} onCancelActionDescription="Close">
       <div style={STYLES.pageHeader}>
         <div style={STYLES.pageTitle}>CachyOS Update</div>
         <DialogButton style={STYLES.closeButton} onClick={handleClose}>
@@ -56,6 +56,6 @@ export const TerminalPage: FC = () => {
         </DialogButton>
       </div>
       <Terminal session={session} />
-    </div>
+    </Focusable>
   );
 };

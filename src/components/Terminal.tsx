@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Session } from "../hooks";
+import type { Session } from "../hooks/useSession";
 import type { Status } from "../types";
 import { parseAnsi } from "../utils/ansi";
 import { STYLES, UPDATE_COMMAND } from "../utils/constants";
@@ -78,6 +78,14 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
     if (!hasOutput) followRef.current = true;
     if (box && followRef.current) box.scrollTop = box.scrollHeight;
   }, [transcript]);
+
+  // A password left unsent when its prompt ends, as when sudo gives up waiting, would
+  // otherwise show once the input is no longer masked. This has to be a layout effect
+  // for it not to be painted even once.
+  useLayoutEffect(() => {
+    if (prompt !== "password") return;
+    return () => setInput("");
+  }, [prompt]);
 
   const handleSend = () => {
     const text = input;

@@ -1,7 +1,8 @@
 import { Navigation } from "@decky/ui";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { QuickAccessPanel, TerminalPage } from "../../src/components";
+import { QuickAccessPanel } from "../../src/components/QuickAccessPanel";
+import { TerminalPage } from "../../src/components/TerminalPage";
 import * as fake from "./fakes/backend";
 
 /** Lets pending calls to the backend finish. */
@@ -108,6 +109,75 @@ test("the input is masked only while a password is asked for", async () => {
   expect(screen.getByPlaceholderText("Input").getAttribute("type")).toBe("text");
 });
 
+describe("sending input", () => {
+  const type = (text: string) =>
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+  const shown = () => screen.getByRole<HTMLInputElement>("textbox").value;
+
+  beforeEach(() => press("Run update"));
+
+  test("with the button", async () => {
+    type("y");
+    await press("Send");
+    expect(fake.backend.send_input.mock.calls).toEqual([["y\n"]]);
+    expect(shown()).toBe("");
+  });
+
+  test("with Enter", async () => {
+    type("y");
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    await settle();
+    expect(fake.backend.send_input.mock.calls).toEqual([["y\n"]]);
+    expect(shown()).toBe("");
+  });
+
+  test("what was typed early is kept when a password is asked for", async () => {
+    type("hunter2");
+    await act(async () => fake.waitFor("password"));
+    expect(screen.getByPlaceholderText<HTMLInputElement>("Password").value).toBe("hunter2");
+  });
+
+  test("an unsent password is cleared once its prompt ends", async () => {
+    await act(async () => fake.waitFor("password"));
+    fireEvent.change(screen.getByPlaceholderText("Password"), { target: { value: "hunter2" } });
+    await act(async () => fake.waitFor(null));
+    expect(shown()).toBe("");
+  });
+});
+
+describe("output that changes in part", () => {
+  beforeEach(async () => {
+    await press("Run update");
+    await act(async () => fake.output("one", "two 10%"));
+    fake.backend.get_state.mockClear();
+  });
+
+  test("is applied to what is there", async () => {
+    await act(async () => fake.partialOutput(["one", "two 100%", "three"], 0, 1));
+    expect(screen.getByText("one")).toBeTruthy();
+    expect(screen.getByText("two 100%")).toBeTruthy();
+    expect(screen.getByText("three")).toBeTruthy();
+    expect(screen.queryByText("two 10%")).toBeNull();
+    expect(fake.backend.get_state).not.toHaveBeenCalled();
+  });
+
+  test("drops the oldest lines", async () => {
+    await act(async () => fake.partialOutput(["two 10%", "three"], 1, 2));
+    expect(screen.queryByText("one")).toBeNull();
+    expect(screen.getByText("two 10%")).toBeTruthy();
+    expect(screen.getByText("three")).toBeTruthy();
+    expect(fake.backend.get_state).not.toHaveBeenCalled();
+  });
+
+  test("is fetched whole when an update was missed", async () => {
+    await act(async () => fake.partialOutput(["one", "two 100%", "three", "four"], 0, 3));
+    await settle();
+    expect(fake.backend.get_state).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("three")).toBeTruthy();
+    expect(screen.getByText("four")).toBeTruthy();
+  });
+});
+
 test("the input is not masked when asked to press a key", async () => {
   await press("Run update");
   await act(async () => fake.waitFor("key"));
@@ -134,10 +204,31 @@ describe('at "Press enter to quit"', () => {
   });
 });
 
-describe("closing the page during a run", () => {
+const pressB = async () => {
+  fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: "Escape" });
+  await settle();
+};
+
+test("B closes the page when nothing is running", async () => {
+  openPage();
+  await settle();
+  await pressB();
+  expect(screen.queryByText("Update in progress")).toBeNull();
+  expect(Navigation.NavigateBack).toHaveBeenCalledTimes(1);
+});
+
+describe.each([
+  ["the button", () => press("Close")],
+  ["B", pressB],
+])("closing the page during a run with %s", (_, closePage) => {
   beforeEach(async () => {
     await press("Run update");
-    await press("Close");
+    await closePage();
+  });
+
+  test("asks first", () => {
+    expect(screen.getByText("Update in progress")).toBeTruthy();
+    expect(Navigation.NavigateBack).not.toHaveBeenCalled();
   });
 
   test("Continue leaves it running", async () => {

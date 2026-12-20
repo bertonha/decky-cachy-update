@@ -61,6 +61,12 @@ export const output = (...lines: string[]) => {
   emit("output", 0, 0, lines);
 };
 
+/** An event carrying only part of the output; `all` is what the backend then holds. */
+export const partialOutput = (all: string[], first: number, start: number) => {
+  state = { ...state, first, lines: all };
+  emit("output", first, start, all.slice(start - first));
+};
+
 export const waitFor = (prompt: Prompt) => {
   state = { ...state, prompt };
   emit("prompt", prompt);

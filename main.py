@@ -1,8 +1,9 @@
 import asyncio
+from functools import partial
 from typing import Any
 
 import decky
-from cachy_update.session import Prompt, Session
+from cachy_update.session import Session
 
 # The only command this plugin is allowed to run. The frontend deliberately has
 # no say in it, so nothing that reaches the plugin's IPC can choose the command.
@@ -47,7 +48,10 @@ class Plugin:
             async with self._lock:
                 await self._end_session()
                 self._session = await Session.spawn(
-                    UPDATE_COMMAND, self._on_output, self._on_prompt, self._on_exit
+                    UPDATE_COMMAND,
+                    on_output=partial(self._spawn_emit, EVENT_OUTPUT),
+                    on_prompt=partial(self._spawn_emit, EVENT_PROMPT),
+                    on_exit=partial(self._spawn_emit, EVENT_EXIT),
                 )
         except Exception:
             self._spawn_emit(EVENT_EXIT, EXIT_NOT_STARTED)
@@ -95,15 +99,6 @@ class Plugin:
         decky.logger.error("FRONTEND: %s", error)
 
     # ---------------------------------------------------------------- internals
-
-    def _on_output(self, first: int, start: int, lines: list[str]) -> None:
-        self._spawn_emit(EVENT_OUTPUT, first, start, lines)
-
-    def _on_prompt(self, prompt: Prompt | None) -> None:
-        self._spawn_emit(EVENT_PROMPT, prompt)
-
-    def _on_exit(self, code: int) -> None:
-        self._spawn_emit(EVENT_EXIT, code)
 
     def _spawn_emit(self, event: str, *args: Any) -> None:
         # emit() is a coroutine but sessions report through sync callbacks; tasks

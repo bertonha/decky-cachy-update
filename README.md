@@ -32,7 +32,7 @@ Open the quick-access menu (···) → **CachyOS Update** → **Run update**. T
 
 Output streams in real-time. If the process asks for input (e.g. a sudo password or confirmation prompt), type it in the **Input** field and press **Send**.
 
-Pressing **Close** during an update asks whether to continue or to stop and close, unless `cachy-update` is only waiting for a key press, as at the end. Stopping sends Ctrl-C first, so `pacman` can finish the package it is on, and only forces the issue if that is ignored.
+Pressing **Close** or B during an update asks whether to continue or to stop and close, unless `cachy-update` is only waiting for a key press, as at the end. Stopping sends Ctrl-C first, so `pacman` can finish the package it is on, and only forces the issue if that is ignored.
 
 ## Development
 
