@@ -95,8 +95,8 @@ Bump `version` in `package.json`, and in `pyproject.toml` and `uv.lock` with
 `uv version` (hooks check they all match). Commit, then push a matching tag:
 
 ```bash
-uv version 0.0.10
-git tag v0.0.10 && git push --tags
+uv version 0.0.11
+git tag v0.0.11 && git push --tags
 ```
 
 The release workflow verifies the tag matches `package.json`, builds the zip, and
