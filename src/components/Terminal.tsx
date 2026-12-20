@@ -128,7 +128,7 @@ export const Terminal: FC<{ session: Session }> = ({ session }) => {
 
       {/* Pinned under the output: the box above takes all remaining height. */}
       <Focusable flow-children="horizontal" style={STYLES.controlRow}>
-        {isRunning ? (
+        {isRunning || status.kind === "done" ? (
           <>
             <div style={STYLES.inputWrap}>
               <InputField

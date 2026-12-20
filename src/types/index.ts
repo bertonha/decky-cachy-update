@@ -24,5 +24,7 @@ export interface SessionState extends Transcript {
 export type Status =
   | { kind: "idle" }
   | { kind: "running" }
+  /** Succeeded, so the page is closing. */
+  | { kind: "done" }
   | { kind: "exited"; code: number }
   | { kind: "error"; message: string };

@@ -25,7 +25,7 @@ export interface Session {
 }
 
 interface SessionOptions {
-  /** Called after a run exits with code 0 and the session has been reset. */
+  /** Called after a run exits with code 0, as its session is being discarded. */
   onSuccess?: () => void;
 }
 
@@ -61,14 +61,6 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
     return next;
   }, [setTranscript]);
 
-  // Discards the finished session on the backend as well, so the transcript and
-  // exit code can't be restored by the next sync().
-  const reset = useCallback(async () => {
-    setTranscript(EMPTY_TRANSCRIPT);
-    setStatus({ kind: "idle" });
-    await safeAsync(killSession, "useSession -> reset");
-  }, [setTranscript]);
-
   const showStarting = useCallback(() => {
     setTranscript(EMPTY_TRANSCRIPT);
     setPrompt(null);
@@ -100,7 +92,9 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
       // discarded and the owner is told (the page closes itself). A failure
       // keeps its transcript on screen — that output is the only clue to what broke.
       if (code === 0) {
-        void reset();
+        // The transcript stays as it is, for the page not to change while it closes.
+        setStatus({ kind: "done" });
+        void safeAsync(killSession, "useSession -> discard");
         onSuccessRef.current?.();
         return;
       }
@@ -115,7 +109,7 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
       offPrompt();
       offExit();
     };
-  }, [sync, reset, showStarting, setTranscript]);
+  }, [sync, showStarting, setTranscript]);
 
   const send = useCallback(async (text: string) => {
     await safeAsync(() => sendInput(`${text}\n`), "useSession -> send");

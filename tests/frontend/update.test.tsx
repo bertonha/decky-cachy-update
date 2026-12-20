@@ -100,6 +100,18 @@ test("the page closes after a success and stays after a failure", async () => {
   expect(Navigation.NavigateBack).toHaveBeenCalledTimes(1);
 });
 
+test("the page keeps its last view while it closes after a success", async () => {
+  await press("Run update");
+  await act(async () => fake.output("all done"));
+  await press("Close");
+  await act(async () => fake.exit(0));
+  await settle();
+  expect(fake.backend.kill_session).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Update in progress")).toBeNull();
+  expect(screen.getByText("all done")).toBeTruthy();
+  expectRunning();
+});
+
 test("the input is masked only while a password is asked for", async () => {
   await press("Run update");
   expect(screen.getByPlaceholderText("Input").getAttribute("type")).toBe("text");
