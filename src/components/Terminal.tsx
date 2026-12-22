@@ -29,7 +29,11 @@ const FOLLOW_MARGIN = 24;
 
 /** What to say about a run that is over. */
 const resultText = (status: Status): string => {
-  if (status.kind === "exited") return `Exited with code ${status.code}.`;
+  if (status.kind === "exited") {
+    return status.code === 0
+      ? "Finished with errors or warnings."
+      : `Exited with code ${status.code}.`;
+  }
   return status.kind === "error" ? status.message : "";
 };
 

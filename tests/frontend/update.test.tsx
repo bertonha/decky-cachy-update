@@ -97,7 +97,23 @@ test("the page closes after a success and stays after a failure", async () => {
   expectRunning();
   expect(screen.queryByText("it broke")).toBeNull();
   await act(async () => fake.exit(0));
+  await settle();
   expect(Navigation.NavigateBack).toHaveBeenCalledTimes(1);
+});
+
+test("the page stays after a run that exits with 0 but reports an error", async () => {
+  await press("Run update");
+  await act(async () => {
+    fake.output(
+      "\x1b[33m==> WARNING:\x1b[0m\x1b[1m An error has occurred during the update process",
+    );
+    fake.exit(0);
+  });
+  await settle();
+  expect(screen.getByText(/An error has occurred/)).toBeTruthy();
+  expect(screen.getByText("Finished with errors or warnings.")).toBeTruthy();
+  expect(fake.backend.kill_session).not.toHaveBeenCalled();
+  expect(Navigation.NavigateBack).not.toHaveBeenCalled();
 });
 
 test("the page keeps its last view while it closes after a success", async () => {

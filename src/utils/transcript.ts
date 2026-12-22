@@ -15,3 +15,15 @@ export const applyUpdate = (
   if (first < oldFirst || start > oldFirst + oldLines.length) return undefined;
   return { first, lines: [...oldLines.slice(first - oldFirst, start - oldFirst), ...lines] };
 };
+
+// Strips SGR codes, which cachy-update puts between "==>" and the label.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching escape codes is the point
+const SGR = /\x1b\[[0-9;]*m/g;
+const PROBLEM = /==> (ERROR|WARNING):/;
+
+/**
+ * Whether cachy-update said that something went wrong. It still exits with 0 after,
+ * say, an AUR or Flatpak update fails, or leaving a pending kernel update unapplied.
+ */
+export const reportsProblem = (lines: string[]): boolean =>
+  lines.some((line) => PROBLEM.test(line.replace(SGR, "")));

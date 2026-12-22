@@ -10,10 +10,10 @@ import {
   sendInput,
   startSession,
 } from "../api";
-import type { Prompt, Status, Transcript } from "../types";
+import type { Prompt, SessionState, Status, Transcript } from "../types";
 import { safeAsync } from "../utils";
 import { UPDATE_COMMAND } from "../utils/constants";
-import { applyUpdate, EMPTY_TRANSCRIPT } from "../utils/transcript";
+import { applyUpdate, EMPTY_TRANSCRIPT, reportsProblem } from "../utils/transcript";
 
 export interface Session {
   status: Status;
@@ -48,18 +48,24 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
 
+  const applyState = useCallback(
+    (state: SessionState): Status => {
+      let next: Status;
+      if (state.running) next = { kind: "running" };
+      else if (state.exit_code !== null) next = { kind: "exited", code: state.exit_code };
+      else next = { kind: "idle" };
+      setTranscript({ first: state.first, lines: state.lines });
+      setPrompt(state.prompt);
+      setStatus(next);
+      return next;
+    },
+    [setTranscript],
+  );
+
   const sync = useCallback(async (): Promise<Status | undefined> => {
     const state = await safeAsync(getState, "useSession -> sync");
-    if (!state) return undefined;
-    let next: Status;
-    if (state.running) next = { kind: "running" };
-    else if (state.exit_code !== null) next = { kind: "exited", code: state.exit_code };
-    else next = { kind: "idle" };
-    setTranscript({ first: state.first, lines: state.lines });
-    setPrompt(state.prompt);
-    setStatus(next);
-    return next;
-  }, [setTranscript]);
+    return state && applyState(state);
+  }, [applyState]);
 
   const showStarting = useCallback(() => {
     setTranscript(EMPTY_TRANSCRIPT);
@@ -88,19 +94,25 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
     });
     const offPrompt = onPrompt(setPrompt);
     const offExit = onExit((code) => {
-      // A successful update has nothing left to report, so the session is
-      // discarded and the owner is told (the page closes itself). A failure
-      // keeps its transcript on screen — that output is the only clue to what broke.
-      if (code === 0) {
-        // The transcript stays as it is, for the page not to change while it closes.
-        setStatus({ kind: "done" });
-        void safeAsync(killSession, "useSession -> discard");
-        onSuccessRef.current?.();
-        return;
-      }
-      setStatus({ kind: "exited", code });
-      // Trailing updates may still be in flight; the backend transcript wins.
-      void sync();
+      void (async () => {
+        // Trailing updates may still be in flight; the backend transcript wins.
+        const state = await safeAsync(getState, "useSession -> exit");
+        const lines = state?.lines ?? transcriptRef.current.lines;
+        // A successful update has nothing left to report, so the session is
+        // discarded and the owner is told (the page closes itself). Anything else
+        // keeps its transcript on screen, as that output is the only clue to what
+        // broke. Exiting with 0 is not enough: cachy-update also does that after
+        // only some of the update failed, having said so in the output.
+        if (code === 0 && !reportsProblem(lines)) {
+          // The transcript stays as it is, for the page not to change while it closes.
+          setStatus({ kind: "done" });
+          void safeAsync(killSession, "useSession -> discard");
+          onSuccessRef.current?.();
+          return;
+        }
+        if (state) applyState(state);
+        setStatus({ kind: "exited", code });
+      })();
     });
     void sync();
     return () => {
@@ -109,7 +121,7 @@ export const useSession = ({ onSuccess }: SessionOptions = {}): Session => {
       offPrompt();
       offExit();
     };
-  }, [sync, showStarting, setTranscript]);
+  }, [sync, applyState, showStarting, setTranscript]);
 
   const send = useCallback(async (text: string) => {
     await safeAsync(() => sendInput(`${text}\n`), "useSession -> send");
