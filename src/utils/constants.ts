@@ -23,7 +23,7 @@ export const STYLES = {
   },
   page: {
     // Clears the Steam top bar and bottom button-hint footer.
-    padding: "48px 24px 80px",
+    padding: "48px 24px 56px",
     height: "100vh",
     boxSizing: "border-box",
     display: "flex",
