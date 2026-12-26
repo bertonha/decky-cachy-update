@@ -30,7 +30,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^5.0.4",
     "@testing-library/dom": "^10.4.2",
@@ -40,7 +40,7 @@
     "jsdom": "^31.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "rollup": "^5.2.0",
+    "rollup": "^5.2.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
